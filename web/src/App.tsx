@@ -20,7 +20,7 @@ export default function App() {
   }, [])
 
   return (
-    <div className="app-shell">
+    <div className={route === 'game' ? 'app-shell app-shell--game' : 'app-shell'}>
       <header className="app-header">
         <a className="app-header__brand" href="#/">
           C# Elevator Saga

@@ -82,6 +82,21 @@ body {
   min-height: 0;
 }
 
+/*
+ * Only from 1101px do the panels sit side by side. There the game fills the viewport, so opening
+ * the problems panel must take space from the editor instead of growing the page. Narrower screens
+ * stack the panels and let the page scroll (see the max-width: 1100px query below).
+ */
+@media (min-width: 1101px) {
+  .app-shell--game {
+    height: 100%;
+  }
+
+  .editor-host {
+    min-height: 0;
+  }
+}
+
 .stage-panel,
 .editor-panel {
   background: var(--bg-panel);
@@ -300,29 +315,21 @@ body {
 }
 
 .editor-host {
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 320px;
 }
 
-.editor-panel {
-  position: relative;
-}
-
 .problems-panel {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 10;
+  flex: 0 0 auto;
+  min-height: 0;
   max-height: 220px;
   display: flex;
   flex-direction: column;
   border-top: 1px solid var(--border);
-  background: var(--bg-panel);
-  box-shadow: 0 -10px 24px rgba(47, 42, 34, 0.12);
 }
 
 .problems-panel__header {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -405,6 +412,7 @@ body {
 }
 
 .problems-panel__empty {
+  flex: 0 0 auto;
   margin: 0;
   padding: 10px 12px;
   font-size: 12px;
@@ -412,6 +420,8 @@ body {
 }
 
 .problems-panel__list {
+  flex: 1 1 auto;
+  min-height: 0;
   margin: 0;
   padding: 4px;
   overflow: auto;
@@ -671,7 +681,17 @@ body {
 
 @media (max-width: 1100px) {
   .game-layout {
-    grid-template-columns: 1fr;
+    display: block;
+  }
+
+  .stage-panel {
+    margin-bottom: 16px;
+  }
+
+  .editor-host {
+    flex: none;
+    height: 320px;
+    min-height: 320px;
   }
 
   .stage-stats {
