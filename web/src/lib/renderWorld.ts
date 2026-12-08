@@ -10,8 +10,15 @@ import type { PassengerType, SimulationState } from './types'
 /** Layout constants mirrored from the original game's CSS. */
 const WORLD_LEFT_PADDING = 70
 const WORLD_RIGHT_PADDING = 130
-const MIN_SCALE = 1
+const MIN_SCALE = 0.2
 const MAX_SCALE = 3.2
+
+/** Screen pixels per world unit for labels: they keep their size instead of shrinking with the zoom. */
+const LABEL_FONT_FLOOR = 12
+const LABEL_FONT_ELEVATOR = 10
+const LABEL_FONT_SMALL = 11
+const LABEL_LEFT = 26
+const LABEL_ARROWS_X = 36
 
 const COLORS = {
   background: '#f7f4ee',
@@ -63,7 +70,9 @@ export interface WorldViewport {
 
 /**
  * Computes the logical world box and a zoom factor that fills the available area while
- * keeping simulation coordinates identical to the original game.
+ * keeping simulation coordinates identical to the original game. The factor is allowed to
+ * drop below 1 so tall levels (21 floors) always fit into the stage instead of producing
+ * scrollbars; labels are drawn separately at a fixed screen size.
  */
 export function worldViewport(
   state: SimulationState | null,
@@ -79,9 +88,12 @@ export function worldViewport(
   const width = Math.max(elevatorExtent + WORLD_RIGHT_PADDING, 420)
   const height = floorCount * FLOOR_HEIGHT
 
-  const scaleX = availableWidth > 0 ? (availableWidth - 24) / width : 1
-  const scaleY = availableHeight > 0 ? (availableHeight - 24) / height : 1
-  const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.min(scaleX, scaleY)))
+  const scaleX = availableWidth > 0 ? (availableWidth - 24) / width : 0
+  const scaleY = availableHeight > 0 ? (availableHeight - 24) / height : 0
+  const scale =
+    scaleX > 0 && scaleY > 0
+      ? Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.min(scaleX, scaleY)))
+      : 1
 
   return { width, height, scale, floorCount }
 }
@@ -127,53 +139,110 @@ export function renderWorld(
   }
 
   drawShafts(context, state)
-  drawFloors(context, state, viewport.width)
-  drawWaitingPassengers(context, state, passengers)
+  drawFloors(context, state, viewport.width, viewport.scale)
+  drawWaitingPassengers(context, passengers)
   drawElevators(context, state)
   drawPassengerGroup(context, passengers.riders)
   drawPassengerGroup(context, passengers.exiting)
-  drawErrorBanner(context, state, viewport.width)
+
+  context.setTransform(dpr, 0, 0, dpr, 0, 0)
+  drawLabels(context, state, viewport, passengers)
 }
 
-function drawFloors(context: CanvasRenderingContext2D, state: SimulationState, worldWidth: number) {
-  context.font = '13px ui-monospace, monospace'
+/** Floor numbers, call arrows, elevator ids and the error banner, drawn at a fixed screen size. */
+function drawLabels(
+  context: CanvasRenderingContext2D,
+  state: SimulationState,
+  viewport: WorldViewport,
+  passengers: PassengerVisualFrame,
+) {
+  const scale = viewport.scale
+  const screenWidth = viewport.width * scale
+  // Labels grow with the zoom, but only up to a point: at 3.2x a world-sized font would be huge.
+  const ui = Math.min(1.5, Math.max(1, scale))
+
   context.textBaseline = 'middle'
+  context.font = `${LABEL_FONT_FLOOR * ui}px ui-monospace, monospace`
+  context.fillStyle = COLORS.floorText
+  context.textAlign = 'right'
+
+  for (const floor of state.floors) {
+    const y = (floor.y + FLOOR_HEIGHT / 2) * scale
+    context.fillText(String(floor.level), LABEL_LEFT * ui, y)
+    drawCallArrow(context, LABEL_ARROWS_X * ui, y - 6 * ui, true, floor.up, ui)
+    drawCallArrow(context, LABEL_ARROWS_X * ui, y + 6 * ui, false, floor.down, ui)
+  }
+
+  context.textAlign = 'left'
+  context.textBaseline = 'top'
+  context.fillStyle = COLORS.floorText
+  context.font = `${LABEL_FONT_ELEVATOR * ui}px ui-monospace, monospace`
+  for (const elevator of state.elevators) {
+    context.fillText(`#${elevator.index}`, elevator.x * scale, 2)
+  }
+
+  if (passengers.waitingOverflow.size > 0) {
+    context.fillStyle = COLORS.floorText
+    context.font = `${LABEL_FONT_SMALL}px ui-monospace, monospace`
+    context.textBaseline = 'middle'
+    const overflowX = waitingBandRight(state) * scale + 4
+
+    for (const floor of state.floors) {
+      const hidden = passengers.waitingOverflow.get(floor.level)
+      if (hidden) {
+        context.fillText(`+${hidden}`, overflowX, floorPassengerY(floor) * scale - 6)
+      }
+    }
+  }
+
+  if (state.error) {
+    const height = 18
+    context.fillStyle = 'rgba(179, 38, 30, 0.1)'
+    context.fillRect(0, 0, screenWidth, height)
+    context.fillStyle = COLORS.error
+    context.font = `${LABEL_FONT_SMALL}px ui-monospace, monospace`
+    context.fillText(truncate(state.error, Math.floor(screenWidth / 6)), 6, height / 2)
+  }
+}
+
+function drawFloors(
+  context: CanvasRenderingContext2D,
+  state: SimulationState,
+  worldWidth: number,
+  scale: number,
+) {
+  context.strokeStyle = COLORS.floorLine
+  // Keep the separators one screen pixel wide at any zoom level.
+  context.lineWidth = 1 / scale
 
   for (const floor of state.floors) {
     const y = floor.y + FLOOR_HEIGHT
 
-    context.strokeStyle = COLORS.floorLine
-    context.lineWidth = 1
     context.beginPath()
     context.moveTo(0, y)
     context.lineTo(worldWidth, y)
     context.stroke()
-
-    context.fillStyle = COLORS.floorText
-    context.fillText(String(floor.level), 10, y - FLOOR_HEIGHT / 2)
-
-    drawArrow(context, 30, y - FLOOR_HEIGHT / 2 - 6, true, floor.up)
-    drawArrow(context, 30, y - FLOOR_HEIGHT / 2 + 6, false, floor.down)
   }
 }
 
-function drawArrow(
+function drawCallArrow(
   context: CanvasRenderingContext2D,
   x: number,
   y: number,
   up: boolean,
   active: boolean,
+  size = 1,
 ) {
   context.fillStyle = active ? (up ? COLORS.upArrow : COLORS.downArrow) : COLORS.buttonOff
   context.beginPath()
   if (up) {
-    context.moveTo(x, y - 4)
-    context.lineTo(x - 4.5, y + 2.5)
-    context.lineTo(x + 4.5, y + 2.5)
+    context.moveTo(x, y - 4 * size)
+    context.lineTo(x - 4 * size, y + 2.5 * size)
+    context.lineTo(x + 4 * size, y + 2.5 * size)
   } else {
-    context.moveTo(x, y + 4)
-    context.lineTo(x - 4.5, y - 2.5)
-    context.lineTo(x + 4.5, y - 2.5)
+    context.moveTo(x, y + 4 * size)
+    context.lineTo(x - 4 * size, y - 2.5 * size)
+    context.lineTo(x + 4 * size, y - 2.5 * size)
   }
   context.closePath()
   context.fill()
@@ -191,29 +260,9 @@ function drawShafts(context: CanvasRenderingContext2D, state: SimulationState) {
   }
 }
 
-function drawWaitingPassengers(
-  context: CanvasRenderingContext2D,
-  state: SimulationState,
-  passengers: PassengerVisualFrame,
-) {
+function drawWaitingPassengers(context: CanvasRenderingContext2D, passengers: PassengerVisualFrame) {
   for (const passenger of passengers.waiting) {
     drawPassenger(context, passenger)
-  }
-
-  if (passengers.waitingOverflow.size === 0) {
-    return
-  }
-
-  context.fillStyle = COLORS.floorText
-  context.font = '11px ui-monospace, monospace'
-  context.textBaseline = 'middle'
-  const overflowX = waitingBandRight(state) + 4
-
-  for (const floor of state.floors) {
-    const hidden = passengers.waitingOverflow.get(floor.level)
-    if (hidden) {
-      context.fillText(`+${hidden}`, overflowX, floorPassengerY(floor) - 6)
-    }
   }
 }
 
@@ -243,11 +292,6 @@ function drawElevators(context: CanvasRenderingContext2D, state: SimulationState
       context.arc(elevator.x + elevator.width + 9, floorY + FLOOR_HEIGHT / 2, 3, 0, Math.PI * 2)
       context.fill()
     }
-
-    context.fillStyle = COLORS.floorText
-    context.font = '10px ui-monospace, monospace'
-    context.textBaseline = 'top'
-    context.fillText(`#${elevator.index}`, elevator.x, 2)
   }
 }
 
@@ -317,19 +361,6 @@ function scalePath(path: Path2D, factor: number): Path2D {
   const scaled = new Path2D()
   scaled.addPath(path, new DOMMatrix([factor, 0, 0, factor, 0, 0]))
   return scaled
-}
-
-function drawErrorBanner(context: CanvasRenderingContext2D, state: SimulationState, worldWidth: number) {
-  if (!state.error) {
-    return
-  }
-
-  context.fillStyle = 'rgba(179, 38, 30, 0.1)'
-  context.fillRect(0, 0, worldWidth, 20)
-  context.fillStyle = COLORS.error
-  context.font = '11px ui-monospace, monospace'
-  context.textBaseline = 'middle'
-  context.fillText(truncate(state.error, Math.floor(worldWidth / 6)), 6, 10)
 }
 
 function truncate(value: string, max: number): string {

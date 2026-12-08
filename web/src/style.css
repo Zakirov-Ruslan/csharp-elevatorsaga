@@ -192,7 +192,7 @@ body {
 
 .stage-canvas {
   flex: 1;
-  overflow: auto;
+  overflow: hidden;
   padding: 10px 14px;
   background: #f7f4ee;
   min-height: 240px;
@@ -686,6 +686,11 @@ body {
 
   .stage-panel {
     margin-bottom: 16px;
+  }
+
+  /* Stacked layout: give the stage enough height for tall levels before they are scaled down. */
+  .stage-canvas {
+    min-height: 60vh;
   }
 
   .editor-host {

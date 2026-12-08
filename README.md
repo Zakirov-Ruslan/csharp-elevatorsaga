@@ -82,6 +82,15 @@ the same writer, but never attaches a controller and never advances time. The pa
 that frame until the first real frame of a run replaces it; changing the challenge stops the current
 run, resets the statistics and shows the new level's preview.
 
+### Fit-to-view stage
+
+`worldViewport` scales the world down until the whole building fits the stage, so tall levels
+(21 floors) never produce scrollbars. The zoom factor is not clamped at 1 anymore, only at a `0.2`
+safety floor. Because the geometry now shrinks, floor numbers, call arrows and elevator ids are
+drawn in a second, screen-space pass (`drawLabels`) so they stay legible: their size grows with the
+zoom up to 1.5× and never drops below the base 10–12 px. Floor separators use a `1 / scale` line
+width to stay one pixel wide.
+
 ### Why a Web Worker
 
 The .NET runtime is created at **module scope** of `web/src/worker/saga.worker.ts`, because
