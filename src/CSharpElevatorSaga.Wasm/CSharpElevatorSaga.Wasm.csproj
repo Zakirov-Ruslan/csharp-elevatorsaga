@@ -5,6 +5,21 @@
     <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
     <WasmFingerprintAssets>false</WasmFingerprintAssets>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <!--
+      The WebAssembly SDK trims by default, but player code is compiled at run time and the
+      trimmer cannot see what it binds to. A trimmed framework is missing whatever only the
+      generated code uses (new .NET 10 LINQ overloads such as Enumerable.Max with a selector,
+      reflection APIs such as Type.GetMethods(), even facade types), which surfaces as
+      MissingMethodException inside the simulation. Keep the full BCL.
+    -->
+    <PublishTrimmed>false</PublishTrimmed>
+    <!--
+      Assemblies are shipped as plain .dll files instead of the webcil container. Mono fails to
+      resolve type forwarders of an untrimmed webcil bundle (for example System.Runtime ->
+      System.Runtime.InteropServices.RuntimeInformation in System.Private.CoreLib), which aborts
+      start-up with TypeLoadException; the plain IL files load correctly.
+    -->
+    <WasmEnableWebcil>false</WasmEnableWebcil>
   </PropertyGroup>
 
   <ItemGroup>
@@ -17,16 +32,5 @@
   <ItemGroup>
     <EmbeddedResource Include="..\CSharpElevatorSaga.Contracts\bin\$(Configuration)\net10.0\CSharpElevatorSaga.Contracts.xml"
                       Link="CSharpElevatorSaga.Contracts.xml" />
-  </ItemGroup>
-
-  <!--
-    Player code is compiled at runtime and loaded with Assembly.Load, which the trimmer
-    cannot see. Rooting the contract/engine assemblies keeps every member the generated
-    code may bind to (constructors, interface implementations, base virtual methods).
-  -->
-  <ItemGroup>
-    <TrimmerRootAssembly Include="CSharpElevatorSaga.Contracts" />
-    <TrimmerRootAssembly Include="CSharpElevatorSaga.Engine" />
-    <TrimmerRootAssembly Include="System.Runtime" />
   </ItemGroup>
 </Project>

@@ -100,14 +100,20 @@ DOM dependency, so it was chosen instead. The exports live in
 Note that `[JSExport]` members are reachable only through their C# namespace:
 `exports.CSharpElevatorSaga.Wasm.SagaExports.*`.
 
-### Trimming is disabled
+### Trimming must stay off
 
 Player assemblies are produced at runtime and loaded with `Assembly.Load`, so the trimmer cannot see
-those references. With trimming enabled it removed members the generated code binds to (for example
-the base constructor of `ElevatorControllerBase`) and even facade assemblies such as
-`System.Runtime`, which produced `TypeLoadException` / `MissingMethodException` at run time.
-`PublishTrimmed` is therefore off and the contract/engine assemblies are additionally rooted with
-`TrimmerRootAssembly`.
+what they reference. `Microsoft.NET.Sdk.WebAssembly` enables `PublishTrimmed` by default; with it on,
+members that only the generated code uses are removed from the framework and surface as
+`MissingMethodException` inside the simulation — for example the .NET 10
+`Enumerable.Max<TSource>(IEnumerable<TSource>, Func<TSource, int>)` overload, or reflection APIs such
+as `Type.GetMethods()`. The project therefore sets `PublishTrimmed=false` and ships the full BCL; do
+not re-enable trimming while code is compiled at run time. The trade-off is bundle size: ~46 MB of IL
+(~13 MB brotli) instead of ~19 MB, served once and then cached.
+
+`WasmEnableWebcil` is also off. An untrimmed bundle wrapped in webcil makes Mono fail to resolve type
+forwarders (`System.Runtime` → `System.Runtime.InteropServices.RuntimeInformation`, for instance),
+which aborts start-up with `TypeLoadException`; plain `.dll` files load correctly.
 
 ### Roslyn notes
 
