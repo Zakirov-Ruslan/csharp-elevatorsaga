@@ -11,7 +11,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Using Include="CSharpElevatorSaga.Contracts" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="CSharpElevatorSaga.Engine.Tests" />
   </ItemGroup>
 
 </Project>
+
