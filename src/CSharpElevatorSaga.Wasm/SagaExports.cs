@@ -1,6 +1,8 @@
 ﻿using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Reflection;
 using System.Runtime.InteropServices.JavaScript;
+using System.Text.Json;
 using CSharpElevatorSaga.Contracts;
 using CSharpElevatorSaga.Compiler;
 using CSharpElevatorSaga.Engine;
@@ -287,6 +289,173 @@ public static partial class SagaExports
         {
             return ErrorJson(ex);
         }
+    }
+
+    /// <summary>
+    /// API surface for editor autocomplete. Reflected from the Contracts assembly so hints
+    /// cannot drift from what player code can call. Loaded once at boot, not per keystroke.
+    /// </summary>
+    [JSExport]
+    public static string GetApiMetadataJson()
+    {
+        try
+        {
+            return Json.Write(w =>
+            {
+                w.WriteStartObject();
+                w.WriteStartArray("types");
+                WriteApiType(w, typeof(IElevator));
+                WriteApiType(w, typeof(IFloor));
+                WriteApiType(w, typeof(IPassenger));
+                WriteApiType(w, typeof(ElevatorControllerBase));
+                w.WriteEndArray();
+
+                w.WriteStartArray("enums");
+                w.WriteStartObject();
+                w.WriteString("name", nameof(ElevatorDirection));
+                w.WriteStartArray("values");
+                foreach (var value in Enum.GetNames(typeof(ElevatorDirection)))
+                {
+                    w.WriteStringValue(value);
+                }
+
+                w.WriteEndArray();
+                w.WriteEndObject();
+                w.WriteEndArray();
+                w.WriteEndObject();
+            });
+        }
+        catch (Exception ex)
+        {
+            return ErrorJson(ex);
+        }
+    }
+
+    private static readonly Type[] ApiSurfaceTypes =
+    {
+        typeof(IElevator),
+        typeof(IFloor),
+        typeof(IPassenger),
+        typeof(ElevatorControllerBase),
+    };
+
+    private static void WriteApiType(
+        Utf8JsonWriter writer,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)]
+        Type type)
+    {
+        writer.WriteStartObject();
+        writer.WriteString("name", type.Name);
+        writer.WriteString("kind", type.IsInterface ? "interface" : "class");
+        writer.WriteStartArray("members");
+
+        var members = type
+            .GetMembers(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+            .Where(member => member.DeclaringType == type)
+            .Where(member => member is PropertyInfo or MethodInfo or EventInfo)
+            .OrderBy(MemberKindOrder)
+            .ThenBy(member => member.Name, StringComparer.Ordinal);
+
+        foreach (var member in members)
+        {
+            switch (member)
+            {
+                case PropertyInfo property:
+                    WriteProperty(writer, property);
+                    break;
+                case EventInfo @event:
+                    WriteEvent(writer, @event);
+                    break;
+                case MethodInfo method when !method.IsSpecialName:
+                    WriteMethod(writer, method);
+                    break;
+            }
+        }
+
+        writer.WriteEndArray();
+        writer.WriteEndObject();
+    }
+
+    private static int MemberKindOrder(MemberInfo member) => member switch
+    {
+        PropertyInfo => 0,
+        EventInfo => 1,
+        _ => 2,
+    };
+
+    private static void WriteProperty(Utf8JsonWriter writer, PropertyInfo property)
+    {
+        writer.WriteStartObject();
+        writer.WriteString("name", property.Name);
+        writer.WriteString("kind", "property");
+        writer.WriteString("type", FormatType(property.PropertyType));
+
+        var accessors =
+            (property.GetGetMethod(nonPublic: true) is not null ? " get;" : string.Empty) +
+            (property.GetSetMethod(nonPublic: true) is not null ? " set;" : string.Empty);
+        writer.WriteString("signature", $"{FormatType(property.PropertyType)} {property.Name} {{{accessors} }}");
+        writer.WriteEndObject();
+    }
+
+    private static void WriteEvent(Utf8JsonWriter writer, EventInfo @event)
+    {
+        var handlerType = @event.EventHandlerType is { } type ? FormatType(type) : "object";
+        writer.WriteStartObject();
+        writer.WriteString("name", @event.Name);
+        writer.WriteString("kind", "event");
+        writer.WriteString("type", handlerType);
+        writer.WriteString("signature", $"event {handlerType} {@event.Name}");
+        writer.WriteEndObject();
+    }
+
+    private static void WriteMethod(Utf8JsonWriter writer, MethodInfo method)
+    {
+        var parameters = method.GetParameters();
+        var parameterList = string.Join(", ", parameters.Select(FormatParameter));
+
+        writer.WriteStartObject();
+        writer.WriteString("name", method.Name);
+        writer.WriteString("kind", "method");
+        writer.WriteString("type", FormatType(method.ReturnType));
+        writer.WriteString("signature", $"{FormatType(method.ReturnType)} {method.Name}({parameterList})");
+        writer.WriteStartArray("parameters");
+        foreach (var parameter in parameters)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("name", parameter.Name);
+            writer.WriteString("type", FormatType(parameter.ParameterType));
+            if (FormatDefaultValue(parameter) is { } defaultValue)
+            {
+                writer.WriteString("default", defaultValue);
+            }
+
+            writer.WriteEndObject();
+        }
+
+        writer.WriteEndArray();
+        writer.WriteEndObject();
+    }
+
+    private static string FormatParameter(ParameterInfo parameter)
+    {
+        var text = $"{FormatType(parameter.ParameterType)} {parameter.Name}";
+        return FormatDefaultValue(parameter) is { } defaultValue ? $"{text} = {defaultValue}" : text;
+    }
+
+    private static string? FormatDefaultValue(ParameterInfo parameter)
+    {
+        if (!parameter.HasDefaultValue)
+        {
+            return null;
+        }
+
+        return parameter.DefaultValue switch
+        {
+            null => "null",
+            bool value => value ? "true" : "false",
+            string value => $"\"{value}\"",
+            _ => Convert.ToString(parameter.DefaultValue, CultureInfo.InvariantCulture) ?? "null",
+        };
     }
 
     private static IEnumerable<OverrideSnippet> BuildOverrideSnippets()
