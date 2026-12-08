@@ -5,6 +5,7 @@ import { SagaEngine } from '../lib/SagaEngine'
 import { renderWorld, worldViewport } from '../lib/renderWorld'
 import type {
   CompileDiagnostic,
+  CompileOutcome,
   LevelInfo,
   OverrideSnippet,
   SimulationState,
@@ -34,10 +35,12 @@ export function GamePage() {
   const [levels, setLevels] = useState<LevelInfo[]>([])
   const [levelNumber, setLevelNumber] = useState(() => Number(localStorage.getItem(LEVEL_STORAGE_KEY) ?? '1'))
   const [stats, setStats] = useState<SimulationState | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [busyAction, setBusyAction] = useState<'compile' | 'run' | null>(null)
   const [paused, setPaused] = useState(true)
   const [timeScale, setTimeScale] = useState(1)
   const [compileInfo, setCompileInfo] = useState<string>('')
+  const [problemsOpen, setProblemsOpen] = useState(false)
+  const [hasCompileResult, setHasCompileResult] = useState(false)
 
   const currentLevel = levels.find((level) => level.number === levelNumber) ?? null
 
@@ -152,31 +155,55 @@ export function GamePage() {
     }
   }, [drawFrame])
 
-  const apply = useCallback(async () => {
+  const recordCompile = useCallback((compile: CompileOutcome) => {
+    setDiagnostics(compile.diagnostics)
+    setHasCompileResult(true)
+    setProblemsOpen(true)
+    setCompileInfo(
+      compile.success
+        ? `Compiled ${compile.controllerType} in ${compile.elapsedMs ?? 0} ms${compile.fromCache ? ' (cached)' : ''}`
+        : 'Compilation failed',
+    )
+  }, [])
+
+  const compileCode = useCallback(async () => {
     const engine = engineRef.current
-    if (!engine || status !== 'ready') {
+    if (!engine || status !== 'ready' || busyAction !== null) {
       return
     }
 
-    setBusy(true)
+    setBusyAction('compile')
+    try {
+      recordCompile(await engine.compile(code))
+    } catch (error) {
+      setCompileInfo(error instanceof Error ? error.message : String(error))
+    } finally {
+      setBusyAction(null)
+    }
+  }, [busyAction, code, recordCompile, status])
+
+  const toggleProblems = useCallback(() => {
+    setProblemsOpen((open) => !open)
+  }, [])
+
+  const apply = useCallback(async () => {
+    const engine = engineRef.current
+    if (!engine || status !== 'ready' || busyAction !== null) {
+      return
+    }
+
+    setBusyAction('run')
     try {
       const compile = await engine.compile(code)
-      setDiagnostics(compile.diagnostics)
-      setCompileInfo(
-        compile.success
-          ? `Compiled ${compile.controllerType} in ${compile.elapsedMs ?? 0} ms${compile.fromCache ? ' (cached)' : ''}`
-          : 'Compilation failed',
-      )
+      recordCompile(compile)
 
       if (!compile.success) {
-        setBusy(false)
         return
       }
 
       const start = await engine.startLevel(levelNumber, seedFor(levelNumber))
       if (!start.started) {
         setCompileInfo(start.reason ?? 'Could not start the level')
-        setBusy(false)
         return
       }
 
@@ -198,9 +225,9 @@ export function GamePage() {
     } catch (error) {
       setCompileInfo(error instanceof Error ? error.message : String(error))
     } finally {
-      setBusy(false)
+      setBusyAction(null)
     }
-  }, [code, getPresenter, levelNumber, status])
+  }, [busyAction, code, getPresenter, levelNumber, recordCompile, status])
 
   const togglePause = useCallback(() => {
     const engine = engineRef.current
@@ -248,6 +275,7 @@ export function GamePage() {
   const resetCode = useCallback(() => {
     setCode(DEFAULT_CONTROLLER_CODE)
     setDiagnostics([])
+    setHasCompileResult(false)
     setCompileInfo('Reset to the default controller')
   }, [])
 
@@ -301,9 +329,6 @@ export function GamePage() {
             <button type="button" className="button" onClick={togglePause} disabled={status !== 'ready'}>
               {paused ? 'Resume' : 'Pause'}
             </button>
-            <button type="button" className="button" onClick={resetCode}>
-              Reset code
-            </button>
           </div>
         </header>
 
@@ -352,8 +377,13 @@ export function GamePage() {
         diagnostics={diagnostics}
         snippets={snippets}
         onRequestSnippets={requestSnippets}
-        onApply={apply}
-        busy={busy}
+        onCompile={compileCode}
+        onRun={apply}
+        onResetCode={resetCode}
+        busyAction={busyAction}
+        problemsOpen={problemsOpen}
+        hasCompileResult={hasCompileResult}
+        onToggleProblems={toggleProblems}
       />
     </main>
   )

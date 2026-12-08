@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Editor, { type Monaco, type OnMount } from '@monaco-editor/react'
 import type { editor as MonacoEditor } from 'monaco-editor'
 import type { CompileDiagnostic, OverrideSnippet } from '../lib/types'
@@ -7,6 +7,105 @@ import { configureMonaco } from '../lib/monacoSetup'
 const MONACO_LANGUAGE = 'csharp'
 
 configureMonaco()
+
+/** Removes comments and literals so declarations inside them are not treated as overrides. */
+function stripCommentsAndStrings(code: string): string {
+  let result = ''
+  let i = 0
+
+  while (i < code.length) {
+    const two = code.slice(i, i + 2)
+
+    if (two === '//') {
+      const end = code.indexOf('\n', i)
+      i = end === -1 ? code.length : end
+      result += ' '
+      continue
+    }
+
+    if (two === '/*') {
+      const end = code.indexOf('*/', i + 2)
+      i = end === -1 ? code.length : end + 2
+      result += ' '
+      continue
+    }
+
+    if (code.startsWith('"""', i)) {
+      const end = code.indexOf('"""', i + 3)
+      i = end === -1 ? code.length : end + 3
+      result += '""'
+      continue
+    }
+
+    if (code[i] === '@' && code[i + 1] === '"') {
+      i += 2
+      while (i < code.length) {
+        if (code[i] === '"' && code[i + 1] === '"') {
+          i += 2
+          continue
+        }
+        if (code[i] === '"') {
+          i += 1
+          break
+        }
+        i += 1
+      }
+      result += '""'
+      continue
+    }
+
+    if (code[i] === '"') {
+      i += 1
+      while (i < code.length) {
+        if (code[i] === '\\') {
+          i += 2
+          continue
+        }
+        if (code[i] === '"') {
+          i += 1
+          break
+        }
+        i += 1
+      }
+      result += '""'
+      continue
+    }
+
+    if (code[i] === "'") {
+      i += 1
+      while (i < code.length) {
+        if (code[i] === '\\') {
+          i += 2
+          continue
+        }
+        if (code[i] === "'") {
+          i += 1
+          break
+        }
+        i += 1
+      }
+      result += "''"
+      continue
+    }
+
+    result += code[i]
+    i += 1
+  }
+
+  return result
+}
+
+/** Names of methods already overridden in the editor, so the menu can disable them. */
+function collectOverriddenMethodNames(code: string): Set<string> {
+  const names = new Set<string>()
+  const pattern = /\boverride\s+[^;{}()]*?\b([A-Za-z_]\w*)\s*\(/g
+
+  for (const match of stripCommentsAndStrings(code).matchAll(pattern)) {
+    names.add(match[1])
+  }
+
+  return names
+}
 
 function useMonacoCSharp(monaco: Monaco | null) {
   useEffect(() => {
@@ -89,8 +188,13 @@ export interface CodeEditorProps {
   diagnostics: CompileDiagnostic[]
   snippets: OverrideSnippet[]
   onRequestSnippets: () => void
-  onApply: () => void
-  busy: boolean
+  onCompile: () => void
+  onRun: () => void
+  onResetCode: () => void
+  busyAction: 'compile' | 'run' | null
+  problemsOpen: boolean
+  hasCompileResult: boolean
+  onToggleProblems: () => void
 }
 
 export function CodeEditor({
@@ -99,8 +203,13 @@ export function CodeEditor({
   diagnostics,
   snippets,
   onRequestSnippets,
-  onApply,
-  busy,
+  onCompile,
+  onRun,
+  onResetCode,
+  busyAction,
+  problemsOpen,
+  hasCompileResult,
+  onToggleProblems,
 }: CodeEditorProps) {
   const [monacoInstance, setMonacoInstance] = useState<Monaco | null>(null)
   const editorRef = useRef<MonacoEditor.IStandaloneCodeEditor | null>(null)
@@ -108,6 +217,8 @@ export function CodeEditor({
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement | null>(null)
   const [snippetsRequested, setSnippetsRequested] = useState(false)
+  const implementedOverrides = useMemo(() => collectOverriddenMethodNames(value), [value])
+  const issueCount = diagnostics.length
 
   useMonacoCSharp(monacoInstance)
 
@@ -211,6 +322,18 @@ export function CodeEditor({
     setMenuOpen(false)
   }, [])
 
+  const revealDiagnostic = useCallback((diagnostic: CompileDiagnostic) => {
+    const editor = editorRef.current
+    if (!editor || diagnostic.line < 1) {
+      return
+    }
+
+    const position = { lineNumber: diagnostic.line, column: Math.max(1, diagnostic.column) }
+    editor.setPosition(position)
+    editor.revealPositionInCenter(position)
+    editor.focus()
+  }, [])
+
   return (
     <section className="editor-panel">
       <header className="editor-toolbar">
@@ -228,26 +351,48 @@ export function CodeEditor({
               aria-haspopup="menu"
               aria-expanded={menuOpen}
             >
-              Generate override в–ѕ
+              Generate override …
             </button>
 
             {menuOpen && (
               <ul className="dropdown__menu" role="menu">
-                {snippets.length === 0 && <li className="dropdown__empty">Loading signaturesвЂ¦</li>}
-                {snippets.map((snippet) => (
-                  <li key={snippet.name}>
-                    <button type="button" role="menuitem" onClick={() => insertSnippet(snippet)}>
-                      <span className="dropdown__name">{snippet.name}</span>
-                      <span className="dropdown__signature">{snippet.signature}</span>
-                    </button>
-                  </li>
-                ))}
+                {snippets.length === 0 && <li className="dropdown__empty">Loading signatures…</li>}
+                {snippets.map((snippet) => {
+                  const implemented = implementedOverrides.has(snippet.name)
+                  return (
+                    <li key={snippet.name}>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={implemented}
+                        title={implemented ? 'Already overridden in this file' : undefined}
+                        onClick={() => insertSnippet(snippet)}
+                      >
+                        <span className="dropdown__name">{snippet.name}</span>
+                        <span className="dropdown__signature">{snippet.signature}</span>
+                        {implemented && <span className="dropdown__badge">already overridden</span>}
+                      </button>
+                    </li>
+                  )
+                })}
               </ul>
             )}
           </div>
 
-          <button type="button" className="button button--primary" onClick={onApply} disabled={busy}>
-            {busy ? 'RunningвЂ¦' : 'Run'}
+          <button type="button" className="button button--ghost" onClick={onResetCode}>
+            Reset code
+          </button>
+
+          <button type="button" className="button button--ghost" onClick={onToggleProblems} aria-expanded={problemsOpen} aria-controls="compiler-problems">
+            Problems{issueCount > 0 ? ` (${issueCount})` : ''}
+          </button>
+
+          <button type="button" className="button" onClick={onCompile} disabled={busyAction !== null}>
+            {busyAction === 'compile' ? 'Compiling…' : 'Compile'}
+          </button>
+
+          <button type="button" className="button button--primary" onClick={onRun} disabled={busyAction !== null}>
+            {busyAction === 'run' ? 'Running…' : 'Run'}
           </button>
         </div>
       </header>
@@ -272,6 +417,50 @@ export function CodeEditor({
           }}
         />
       </div>
+
+      {problemsOpen && (
+        <section className="problems-panel" id="compiler-problems" aria-label="Compiler problems">
+          <header className="problems-panel__header">
+            <span className="problems-panel__title">
+              Problems
+              {issueCount > 0 && <span className="problems-panel__count">{issueCount}</span>}
+            </span>
+            <button
+              type="button"
+              className="problems-panel__close"
+              onClick={onToggleProblems}
+              aria-label="Hide problems"
+            >
+              ×
+            </button>
+          </header>
+
+          {diagnostics.length === 0 ? (
+            <p className="problems-panel__empty">
+              {hasCompileResult ? 'No problems found.' : 'Run or compile the code to see problems.'}
+            </p>
+          ) : (
+            <ul className="problems-panel__list">
+              {diagnostics.map((diagnostic, index) => (
+                <li key={`${diagnostic.id}-${index}`}>
+                  <button
+                    type="button"
+                    className={`problems-panel__item problems-panel__item--${diagnostic.severity}`}
+                    onClick={() => revealDiagnostic(diagnostic)}
+                  >
+                    <span className="problems-panel__severity">{diagnostic.severity}</span>
+                    <span className="problems-panel__message">{diagnostic.message}</span>
+                    <span className="problems-panel__id">{diagnostic.id}</span>
+                    <span className="problems-panel__location">
+                      {diagnostic.line > 0 ? `${diagnostic.line}:${diagnostic.column}` : 'compiler'}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
     </section>
   )
 }

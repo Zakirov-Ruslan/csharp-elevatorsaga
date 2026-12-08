@@ -132,8 +132,11 @@ original `documentation.html` and updated to the C# API.
 
 - **Generate override ▾** (or `Ctrl+Shift+O`) inserts a stub for any overridable member at the end of
   the class. The list is built by reflecting over the real `ElevatorControllerBase`, so it cannot
-  drift from the API.
-- Diagnostics appear as Monaco markers; the simulation pauses on the first player-code exception.
+  drift from the API; members already overridden in the editor are disabled.
+- **Compile** checks the code without starting the level, and **Run** compiles and starts it. Both
+  open the problems panel under the editor, where each diagnostic can be clicked to jump to its
+  location; the **Problems** button (or the panel's ×) toggles that panel.
+- Diagnostics also appear as Monaco markers; the simulation pauses on the first player-code exception.
 - Code and the selected challenge persist in `localStorage`.
 
 ## Levels
