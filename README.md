@@ -1,0 +1,135 @@
+# C# Elevator Saga
+
+A clone of [Elevator Saga](https://github.com/magwo/elevatorsaga) where the game is programmed in
+**C#** instead of JavaScript. Player code is compiled in the browser with **Roslyn** and executed
+inside the **.NET WebAssembly** runtime; the UI is **React + TypeScript + Monaco**.
+
+Everything runs client side — no server, no uploads, no CDN calls.
+
+## Layout
+
+| Path | Purpose |
+| --- | --- |
+| `src/CSharpElevatorSaga.Contracts` | The contract between engine and player code: `IElevatorController`, `IElevator`, `IFloor`, `IPassenger`, `ElevatorControllerBase`. Also fed to Roslyn as a `MetadataReference`. |
+| `src/CSharpElevatorSaga.Engine` | Pure simulation: elevator physics, floors, passengers, destination queue facade, levels, batched state writer. No browser, no Roslyn. |
+| `src/CSharpElevatorSaga.Compiler` | Roslyn wrapper: `UserCodeCompiler.Compile(code)` → PE image + Monaco-shaped diagnostics, with a small result cache. |
+| `src/CSharpElevatorSaga.Wasm` | `[JSExport]` entry point hosted in a Web Worker. Also generates the override-snippet list from the real `ElevatorControllerBase`. |
+| `tests/CSharpElevatorSaga.Engine.Tests` | xUnit tests for physics, queueing, passenger flow and challenge evaluation. |
+| `web` | Vite + React + TS + Monaco front end, canvas renderer, docs page. |
+
+## Requirements
+
+- .NET SDK 10 (the projects target `net10.0`; the WASM host uses `Microsoft.NET.Sdk.WebAssembly`)
+- Node.js 20+
+- No `wasm-tools` workload is required. The bundle is published untrimmed on purpose (see below).
+
+## Run
+
+```bash
+# 1. publish the .NET bundle into web/wasm/_framework
+cd web
+npm install
+npm run build:wasm      # dotnet publish + copy
+
+# 2. dev server (reuses the existing bundle)
+npm run dev             # http://localhost:5173
+
+# rebuild the bundle and start the dev server in one go
+npm run dev:wasm
+
+# production build (publishes, type-checks and copies _framework into dist/)
+npm run build
+npm run preview
+```
+
+Tests:
+
+```bash
+dotnet test
+```
+
+## Architecture notes
+
+### Batched state push
+
+Each animation frame crosses the JS ↔ .NET boundary exactly once:
+
+```ts
+const state: SimulationState = await engine.frame(dt)   // → SagaExports.GetSimulationStateJson(dt)
+```
+
+`SimulationStateWriter` serializes the whole world (floors, waiting passengers, elevators,
+passengers inside elevators, pressed buttons, queue, statistics, challenge status) into a single
+compact JSON document. The renderer then does one linear pass per entity group over that object.
+Measured cost on a 3-floor level: **~0.44 ms per frame** including the simulation step, and the
+payload is ~1.3 KB.
+
+### Why a Web Worker
+
+The .NET runtime is created at **module scope** of `web/src/worker/saga.worker.ts`, because
+`dotnet.create()` never completes when awaited from inside a message handler (the worker event loop
+is blocked there). Hosting it in a worker keeps Roslyn compilation (~1.7 s cold, ~0.1 s warm) and
+the simulation off the UI thread.
+
+### `[JSExport]` instead of `[JSInvokable]`
+
+The original plan was a Blazor WASM app with `[JSInvokable]`. Blazor's JS interop needs Blazor's own
+host and a renderer attached to the DOM, which cannot run inside a Web Worker. The WebAssembly SDK
+(`Microsoft.NET.Sdk.WebAssembly`) plus `[JSExport]` gives plain static calls from the worker with no
+DOM dependency, so it was chosen instead. The exports live in
+[`SagaExports`](src/CSharpElevatorSaga.Wasm/SagaExports.cs).
+
+Note that `[JSExport]` members are reachable only through their C# namespace:
+`exports.CSharpElevatorSaga.Wasm.SagaExports.*`.
+
+### Trimming is disabled
+
+Player assemblies are produced at runtime and loaded with `Assembly.Load`, so the trimmer cannot see
+those references. With trimming enabled it removed members the generated code binds to (for example
+the base constructor of `ElevatorControllerBase`) and even facade assemblies such as
+`System.Runtime`, which produced `TypeLoadException` / `MissingMethodException` at run time.
+`PublishTrimmed` is therefore off and the contract/engine assemblies are additionally rooted with
+`TrimmerRootAssembly`.
+
+### Roslyn notes
+
+- References come from `Basic.Reference.Assemblies.Net100` (in-memory reference assemblies) plus the
+  **embedded copy of `CSharpElevatorSaga.Contracts.dll`**. The compiler project embeds it at build
+  time, so the compile-time contract is byte-identical to the one loaded at run time.
+- Compilation uses `concurrentBuild: false`. With a concurrent build, Roslyn's CLS-compliance checker
+  calls `Task.Wait`, which throws `PlatformNotSupportedException: Cannot wait on monitors on this
+  runtime` in single-threaded WASM.
+- A small prelude adds implicit `using` directives (`System`, `System.Linq`, `CSharpElevatorSaga.Contracts`, …).
+- Compile results are cached by source hash (`UserCodeCompiler`, capacity 8).
+
+## Player API
+
+`ElevatorControllerBase` mirrors the original `elevator` / `floor` objects and exposes every event as
+an overridable method, which is what powers the editor's **Generate override** menu:
+
+| Event | Override |
+| --- | --- |
+| `Idle` | `OnElevatorIdle(IElevator)` |
+| `FloorButtonPressed` | `OnElevatorFloorButtonPressed(IElevator, int)` |
+| `PassingFloor` | `OnElevatorPassingFloor(IElevator, int, ElevatorDirection)` |
+| `StoppedAtFloor` | `OnElevatorStoppedAtFloor(IElevator, int)` |
+| `UpButtonPressed` | `OnFloorUpButtonPressed(IFloor)` |
+| `DownButtonPressed` | `OnFloorDownButtonPressed(IFloor)` |
+
+The full reference is rendered in the app under **Documentation** (`#/docs`), ported from the
+original `documentation.html` and updated to the C# API.
+
+## Editor extras
+
+- **Generate override ▾** (or `Ctrl+Shift+O`) inserts a stub for any overridable member at the end of
+  the class. The list is built by reflecting over the real `ElevatorControllerBase`, so it cannot
+  drift from the API.
+- Diagnostics appear as Monaco markers; the simulation pauses on the first player-code exception.
+- Code and the selected challenge persist in `localStorage`.
+
+## Levels
+
+`LevelCatalog` ports all 19 levels from `challenges.js`, including capacities, spawn rates and the
+four original win conditions. Custom levels with tweakable elevator speed/acceleration/spawn rate are
+a natural next step: `LevelOptions` already contains the knobs, and `Level` pairs them with a
+`ChallengeCondition`.
