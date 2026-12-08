@@ -21,6 +21,7 @@ public static partial class SagaExports
     private static readonly UserCodeCompiler Compiler = new();
     private static CompileResult? _lastCompile;
     private static SimulationRunner? _runner;
+    private static double _timeScale = 1.0;
 
     /// <summary>Warm-up call: builds reference assemblies and JITs the compile path.</summary>
     [JSExport]
@@ -179,7 +180,10 @@ public static partial class SagaExports
                 });
             }
 
-            _runner = new SimulationRunner(level.Options, level.Condition, seed);
+            _runner = new SimulationRunner(level.Options, level.Condition, seed)
+            {
+                TimeScale = _timeScale,
+            };
             _runner.AttachController(controller);
 
             return Json.Write(w =>
@@ -248,9 +252,10 @@ public static partial class SagaExports
     [JSExport]
     public static void SetTimeScale(double timeScale)
     {
+        _timeScale = Math.Clamp(timeScale, 0.1, 40.0);
         if (_runner is not null)
         {
-            _runner.TimeScale = Math.Clamp(timeScale, 0.1, 40.0);
+            _runner.TimeScale = _timeScale;
         }
     }
 
