@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { CodeEditor } from '../components/CodeEditor'
+import { PassengerPresenter } from '../lib/passengerPresenter'
 import { SagaEngine } from '../lib/SagaEngine'
 import { renderWorld, worldViewport } from '../lib/renderWorld'
 import type {
@@ -20,6 +21,7 @@ export function GamePage() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const stageRef = useRef<HTMLDivElement | null>(null)
   const stateRef = useRef<SimulationState | null>(null)
+  const presenterRef = useRef<PassengerPresenter | null>(null)
   const frameHandle = useRef<number | null>(null)
   const lastTimestamp = useRef<number | null>(null)
   const running = useRef(false)
@@ -89,6 +91,14 @@ export function GamePage() {
     }
   }, [])
 
+  const getPresenter = useCallback(() => {
+    if (!presenterRef.current) {
+      presenterRef.current = new PassengerPresenter()
+    }
+
+    return presenterRef.current
+  }, [])
+
   // Draw loop: exactly one .NET call per animation frame, then one canvas pass.
   const drawFrame = useCallback((timestamp: number) => {
     const engine = engineRef.current
@@ -96,6 +106,7 @@ export function GamePage() {
       return
     }
 
+    const presenter = getPresenter()
     const previous = lastTimestamp.current
     lastTimestamp.current = timestamp
 
@@ -118,9 +129,10 @@ export function GamePage() {
           engine.setPaused(true)
         }
 
+        const visuals = presenter.update(state)
         const canvas = canvasRef.current
         if (canvas) {
-          renderWorld(canvas, state, measureViewport(state))
+          renderWorld(canvas, state, measureViewport(state), visuals)
         }
       })
       .catch((error: unknown) => {
@@ -176,16 +188,19 @@ export function GamePage() {
       const snapshot = await engine.snapshot()
       stateRef.current = snapshot
       setStats(snapshot)
+      const presenter = getPresenter()
+      presenter.reset()
+      const visuals = presenter.update(snapshot)
       const canvas = canvasRef.current
       if (canvas) {
-        renderWorld(canvas, snapshot, measureViewport(snapshot))
+        renderWorld(canvas, snapshot, measureViewport(snapshot), visuals)
       }
     } catch (error) {
       setCompileInfo(error instanceof Error ? error.message : String(error))
     } finally {
       setBusy(false)
     }
-  }, [code, levelNumber, status])
+  }, [code, getPresenter, levelNumber, status])
 
   const togglePause = useCallback(() => {
     const engine = engineRef.current
@@ -248,13 +263,13 @@ export function GamePage() {
     const onResize = () => {
       const canvas = canvasRef.current
       if (canvas) {
-        renderWorld(canvas, stateRef.current, measureViewport(stateRef.current))
+        renderWorld(canvas, stateRef.current, measureViewport(stateRef.current), getPresenter().frame)
       }
     }
 
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
-  }, [measureViewport])
+  }, [getPresenter, measureViewport])
 
   return (
     <main className="game-layout">

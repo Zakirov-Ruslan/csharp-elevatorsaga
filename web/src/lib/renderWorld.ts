@@ -1,10 +1,15 @@
-import type { SimulationState } from './types'
+import type { PassengerVisualFrame, VisualPassenger } from './passengerPresenter'
+import {
+  ELEVATOR_INSET,
+  FLOOR_HEIGHT,
+  floorPassengerY,
+  waitingBandRight,
+} from './passengerLayout'
+import type { PassengerType, SimulationState } from './types'
 
 /** Layout constants mirrored from the original game's CSS. */
-const FLOOR_HEIGHT = 50
 const WORLD_LEFT_PADDING = 70
 const WORLD_RIGHT_PADDING = 130
-const ELEVATOR_INSET = 5
 const MIN_SCALE = 1
 const MAX_SCALE = 3.2
 
@@ -24,6 +29,26 @@ const COLORS = {
   upArrow: '#2e933c',
   downArrow: '#c3423f',
   error: '#b3261e',
+}
+
+const PASSENGER_COLORS: Record<PassengerType, string> = {
+  male: COLORS.passenger,
+  female: COLORS.passengerFemale,
+  child: COLORS.passengerChild,
+}
+
+/** Human silhouettes with the feet at (0, 0), so passengers stand on a floor line. */
+const PASSENGER_PATHS: Record<PassengerType, Path2D> = {
+  male: createAdultPath(),
+  female: createFemalePath(),
+  child: scalePath(createAdultPath(), 0.74),
+}
+
+const EMPTY_PASSENGERS: PassengerVisualFrame = {
+  waiting: [],
+  riders: [],
+  exiting: [],
+  waitingOverflow: new Map(),
 }
 
 export interface WorldViewport {
@@ -69,6 +94,7 @@ export function renderWorld(
   canvas: HTMLCanvasElement,
   state: SimulationState | null,
   viewport: WorldViewport,
+  passengers: PassengerVisualFrame = EMPTY_PASSENGERS,
 ): void {
   const dpr = window.devicePixelRatio || 1
   const cssWidth = Math.round(viewport.width * viewport.scale)
@@ -102,8 +128,10 @@ export function renderWorld(
 
   drawShafts(context, state)
   drawFloors(context, state, viewport.width)
-  drawWaitingPassengers(context, state)
+  drawWaitingPassengers(context, state, passengers)
   drawElevators(context, state)
+  drawPassengerGroup(context, passengers.riders)
+  drawPassengerGroup(context, passengers.exiting)
   drawErrorBanner(context, state, viewport.width)
 }
 
@@ -163,27 +191,28 @@ function drawShafts(context: CanvasRenderingContext2D, state: SimulationState) {
   }
 }
 
-function drawWaitingPassengers(context: CanvasRenderingContext2D, state: SimulationState) {
-  const firstShaftX = state.elevators[0] ? state.elevators[0].x - ELEVATOR_INSET - 14 : Number.POSITIVE_INFINITY
+function drawWaitingPassengers(
+  context: CanvasRenderingContext2D,
+  state: SimulationState,
+  passengers: PassengerVisualFrame,
+) {
+  for (const passenger of passengers.waiting) {
+    drawPassenger(context, passenger)
+  }
+
+  if (passengers.waitingOverflow.size === 0) {
+    return
+  }
+
+  context.fillStyle = COLORS.floorText
+  context.font = '11px ui-monospace, monospace'
+  context.textBaseline = 'middle'
+  const overflowX = waitingBandRight(state) + 4
 
   for (const floor of state.floors) {
-    const y = floor.y + FLOOR_HEIGHT / 2
-    let offset = 0
-    for (const passenger of floor.waiting) {
-      const x = 46 + offset * 11
-      if (x > firstShaftX) {
-        break
-      }
-
-      drawPassenger(context, x, y, passenger.type, 0.85)
-      offset++
-    }
-
-    if (floor.waiting.length > offset) {
-      context.fillStyle = COLORS.floorText
-      context.font = '11px ui-monospace, monospace'
-      context.textBaseline = 'middle'
-      context.fillText(`+${floor.waiting.length - offset}`, 46 + offset * 11, y)
+    const hidden = passengers.waitingOverflow.get(floor.level)
+    if (hidden) {
+      context.fillText(`+${hidden}`, overflowX, floorPassengerY(floor) - 6)
     }
   }
 }
@@ -201,12 +230,6 @@ function drawElevators(context: CanvasRenderingContext2D, state: SimulationState
 
     context.fillStyle = COLORS.elevatorDoor
     context.fillRect(elevator.x + elevator.width / 2 - 1.5, top + 4, 3, height - 8)
-
-    let slot = 0
-    for (const passenger of elevator.passengers) {
-      drawPassenger(context, elevator.x + 7 + slot * 9, top + height - 9, passenger.type, 0.95)
-      slot++
-    }
 
     // Destination buttons as dots on the shaft edge.
     for (const floorNumber of elevator.pressed) {
@@ -228,18 +251,72 @@ function drawElevators(context: CanvasRenderingContext2D, state: SimulationState
   }
 }
 
-function drawPassenger(
-  context: CanvasRenderingContext2D,
+function drawPassengerGroup(context: CanvasRenderingContext2D, passengers: VisualPassenger[]) {
+  for (const passenger of passengers) {
+    drawPassenger(context, passenger)
+  }
+}
+
+function drawPassenger(context: CanvasRenderingContext2D, passenger: VisualPassenger) {
+  context.save()
+  context.translate(passenger.x, passenger.y)
+  context.fillStyle = PASSENGER_COLORS[passenger.type]
+  context.fill(PASSENGER_PATHS[passenger.type])
+  context.restore()
+}
+
+function addHead(path: Path2D, x: number, y: number, radius: number) {
+  path.moveTo(x + radius, y)
+  path.arc(x, y, radius, 0, Math.PI * 2)
+}
+
+function addRoundedRect(
+  path: Path2D,
   x: number,
   y: number,
-  type: 'child' | 'female' | 'male',
-  scale: number,
+  width: number,
+  height: number,
+  radius: number,
 ) {
-  context.fillStyle =
-    type === 'child' ? COLORS.passengerChild : type === 'female' ? COLORS.passengerFemale : COLORS.passenger
-  context.beginPath()
-  context.arc(x, y, 4.5 * scale, 0, Math.PI * 2)
-  context.fill()
+  const r = Math.min(radius, width / 2, height / 2)
+  path.moveTo(x + r, y)
+  path.lineTo(x + width - r, y)
+  path.arcTo(x + width, y, x + width, y + r, r)
+  path.lineTo(x + width, y + height - r)
+  path.arcTo(x + width, y + height, x + width - r, y + height, r)
+  path.lineTo(x + r, y + height)
+  path.arcTo(x, y + height, x, y + height - r, r)
+  path.lineTo(x, y + r)
+  path.arcTo(x, y, x + r, y, r)
+  path.closePath()
+}
+
+function createAdultPath(): Path2D {
+  const path = new Path2D()
+  addHead(path, 0, -11, 2)
+  addRoundedRect(path, -2.7, -8.7, 5.4, 5.6, 1.6)
+  path.rect(-2.3, -3.4, 1.7, 3.4)
+  path.rect(0.6, -3.4, 1.7, 3.4)
+  return path
+}
+
+function createFemalePath(): Path2D {
+  const path = new Path2D()
+  addHead(path, 0, -11, 1.95)
+  path.moveTo(-1.7, -8.7)
+  path.lineTo(1.7, -8.7)
+  path.lineTo(3.1, -2.6)
+  path.lineTo(-3.1, -2.6)
+  path.closePath()
+  path.rect(-1.8, -2.8, 1.5, 2.8)
+  path.rect(0.3, -2.8, 1.5, 2.8)
+  return path
+}
+
+function scalePath(path: Path2D, factor: number): Path2D {
+  const scaled = new Path2D()
+  scaled.addPath(path, new DOMMatrix([factor, 0, 0, factor, 0, 0]))
+  return scaled
 }
 
 function drawErrorBanner(context: CanvasRenderingContext2D, state: SimulationState, worldWidth: number) {

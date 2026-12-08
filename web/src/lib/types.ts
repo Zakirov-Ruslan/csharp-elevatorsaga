@@ -1,8 +1,10 @@
+export type PassengerType = 'child' | 'female' | 'male'
+
 export interface PassengerState {
   id: number
   dest: number
   weight: number
-  type: 'child' | 'female' | 'male'
+  type: PassengerType
 }
 
 export interface FloorState {

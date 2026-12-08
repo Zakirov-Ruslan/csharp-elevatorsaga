@@ -64,6 +64,15 @@ compact JSON document. The renderer then does one linear pass per entity group o
 Measured cost on a 3-floor level: **~0.44 ms per frame** including the simulation step, and the
 payload is ~1.3 KB.
 
+### Passenger animation is presentation-only
+
+The engine never sends passenger coordinates. `web/src/lib/passengerPresenter.ts` diffs consecutive
+frames by `passenger.id` and derives the motion: stable queue slots on a floor, a one-second linear
+walk into an elevator slot (in elevator-local space, so it follows a moving car) and a short walk to
+the right after leaving. Animation clocks use `state.elapsed` deltas instead of wall-clock time, so
+pausing and the time scale behave exactly like the simulation; above 8× speed passengers snap
+between positions instead of animating.
+
 ### Why a Web Worker
 
 The .NET runtime is created at **module scope** of `web/src/worker/saga.worker.ts`, because
