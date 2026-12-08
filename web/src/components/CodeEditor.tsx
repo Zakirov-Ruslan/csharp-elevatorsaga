@@ -9,6 +9,15 @@ import {
   collectionElementType,
   resolveExpressionType,
 } from '../lib/csharpSource'
+import {
+  codeBlock,
+  enumDocumentation,
+  enumMarkdown,
+  memberDocumentation,
+  memberMarkdown,
+  typeDocumentation,
+  typeMarkdown,
+} from '../lib/apiDocs'
 import type { ApiMember, ApiMetadata, CompileDiagnostic, OverrideSnippet } from '../lib/types'
 import { configureMonaco } from '../lib/monacoSetup'
 
@@ -213,6 +222,7 @@ export function CodeEditor({
           insertText: isMethod ? methodSnippet(member) : member.name,
           insertTextRules: isMethod ? snippetRule : undefined,
           detail: member.signature,
+          documentation: memberDocumentation(member),
           range,
           sortText: `00${member.name}`,
         }
@@ -223,19 +233,24 @@ export function CodeEditor({
       range: IRange,
       declarations: Map<string, string>,
     ) => [
-      ...Array.from(declarations, ([name, type]) => ({
-        label: name,
-        kind: kinds.Variable,
-        insertText: name,
-        detail: type,
-        range,
-        sortText: `00${name}`,
-      })),
+      ...Array.from(declarations, ([name, type]) => {
+        const declared = typesByName.get(type)
+        return {
+          label: name,
+          kind: kinds.Variable,
+          insertText: name,
+          detail: type,
+          documentation: declared ? typeDocumentation(declared) : undefined,
+          range,
+          sortText: `00${name}`,
+        }
+      }),
       ...controllerProperties.map((member) => ({
         label: member.name,
         kind: kinds.Property,
         insertText: member.name,
         detail: member.signature,
+        documentation: memberDocumentation(member),
         range,
         sortText: `01${member.name}`,
       })),
@@ -244,6 +259,7 @@ export function CodeEditor({
         kind: type.kind === 'interface' ? kinds.Interface : kinds.Class,
         insertText: type.name,
         detail: type.kind,
+        documentation: typeDocumentation(type),
         range,
         sortText: `10${type.name}`,
       })),
@@ -253,6 +269,7 @@ export function CodeEditor({
           kind: kinds.Enum,
           insertText: enumType.name,
           detail: 'enum',
+          documentation: enumDocumentation(enumType),
           range,
           sortText: `10${enumType.name}`,
         },
@@ -261,6 +278,7 @@ export function CodeEditor({
           kind: kinds.EnumMember,
           insertText: value,
           detail: `${enumType.name}.${value}`,
+          documentation: enumDocumentation(enumType),
           range,
           sortText: `11${value}`,
         })),
@@ -301,7 +319,94 @@ export function CodeEditor({
       },
     })
 
-    return () => provider.dispose()
+    const hoverProvider = monaco.languages.registerHoverProvider(MONACO_LANGUAGE, {
+      provideHover: (model: MonacoEditor.ITextModel, position: Position) => {
+        const word = model.getWordAtPosition(position)
+        if (!word) {
+          return null
+        }
+
+        const range = new monaco.Range(
+          position.lineNumber,
+          word.startColumn,
+          position.lineNumber,
+          word.endColumn,
+        )
+        const lineBefore = model.getLineContent(position.lineNumber).slice(0, word.startColumn - 1)
+        const declarations = collectDeclaredVariables(model.getValue())
+
+        if (/\s*\.\s*$/.test(lineBefore)) {
+          const expression = lineBefore.replace(/\s*\.\s*$/, '')
+          const memberAccess =
+            /([A-Za-z_]\w*(?:\([^()]*\))?(?:\s*\.\s*[A-Za-z_]\w*(?:\([^()]*\))?|\[\s*\d+\s*\])*)\s*$/.exec(
+              expression,
+            )
+          if (!memberAccess) {
+            return null
+          }
+
+          const typeName = resolveExpressionType(memberAccess[1], declarations, apiMetadata)
+          if (!typeName) {
+            return null
+          }
+
+          if (collectionElementType(typeName)) {
+            const collectionMember = COLLECTION_COMPLETIONS.find(
+              (candidate) => candidate.name === word.word,
+            )
+            return collectionMember
+              ? { range, contents: [{ value: codeBlock(collectionMember.detail) }] }
+              : null
+          }
+
+          const member = typesByName
+            .get(typeName)
+            ?.members.find((candidate) => candidate.name === word.word)
+          return member ? { range, contents: [{ value: memberMarkdown(member) }] } : null
+        }
+
+        const type = typesByName.get(word.word)
+        if (type) {
+          return { range, contents: [{ value: typeMarkdown(type) }] }
+        }
+
+        if (word.word === 'this') {
+          const controller = typesByName.get('ElevatorControllerBase')
+          return controller ? { range, contents: [{ value: typeMarkdown(controller) }] } : null
+        }
+
+        const enumType = apiMetadata.enums.find((candidate) => candidate.name === word.word)
+        if (enumType) {
+          return { range, contents: [{ value: enumMarkdown(enumType) }] }
+        }
+
+        const enumValue = apiMetadata.enums.find((candidate) => candidate.values.includes(word.word))
+        if (enumValue) {
+          const blocks = [codeBlock(`${enumValue.name}.${word.word}`)]
+          if (enumValue.summary) {
+            blocks.push(enumValue.summary)
+          }
+          return { range, contents: [{ value: blocks.join('\n\n') }] }
+        }
+
+        const declaredType = declarations.get(word.word)
+        if (declaredType) {
+          const declared = typesByName.get(declaredType)
+          const blocks = [codeBlock(`${declaredType} ${word.word}`)]
+          if (declared?.summary) {
+            blocks.push(declared.summary)
+          }
+          return { range, contents: [{ value: blocks.join('\n\n') }] }
+        }
+
+        return null
+      },
+    })
+
+    return () => {
+      provider.dispose()
+      hoverProvider.dispose()
+    }
   }, [apiMetadata, monacoInstance])
 
   const handleMount: OnMount = useCallback((editor, monaco) => {

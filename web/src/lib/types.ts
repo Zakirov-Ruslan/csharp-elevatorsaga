@@ -83,6 +83,7 @@ export interface ApiParameter {
   name: string
   type: string
   default?: string
+  description?: string
 }
 
 export interface ApiMember {
@@ -90,17 +91,20 @@ export interface ApiMember {
   kind: ApiMemberKind
   type: string
   signature: string
+  summary?: string
   parameters?: ApiParameter[]
 }
 
 export interface ApiType {
   name: string
   kind: 'interface' | 'class'
+  summary?: string
   members: ApiMember[]
 }
 
 export interface ApiEnum {
   name: string
+  summary?: string
   values: string[]
 }
 

@@ -313,6 +313,11 @@ public static partial class SagaExports
                 w.WriteStartArray("enums");
                 w.WriteStartObject();
                 w.WriteString("name", nameof(ElevatorDirection));
+                if (ApiDocumentation.TypeSummary(typeof(ElevatorDirection)) is { Length: > 0 } enumSummary)
+                {
+                    w.WriteString("summary", enumSummary);
+                }
+
                 w.WriteStartArray("values");
                 foreach (var value in Enum.GetNames(typeof(ElevatorDirection)))
                 {
@@ -347,6 +352,11 @@ public static partial class SagaExports
         writer.WriteStartObject();
         writer.WriteString("name", type.Name);
         writer.WriteString("kind", type.IsInterface ? "interface" : "class");
+        if (ApiDocumentation.TypeSummary(type) is { Length: > 0 } summary)
+        {
+            writer.WriteString("summary", summary);
+        }
+
         writer.WriteStartArray("members");
 
         var members = type
@@ -361,13 +371,13 @@ public static partial class SagaExports
             switch (member)
             {
                 case PropertyInfo property:
-                    WriteProperty(writer, property);
+                    WriteProperty(writer, type, property);
                     break;
                 case EventInfo @event:
-                    WriteEvent(writer, @event);
+                    WriteEvent(writer, type, @event);
                     break;
                 case MethodInfo method when !method.IsSpecialName:
-                    WriteMethod(writer, method);
+                    WriteMethod(writer, type, method);
                     break;
             }
         }
@@ -383,7 +393,10 @@ public static partial class SagaExports
         _ => 2,
     };
 
-    private static void WriteProperty(Utf8JsonWriter writer, PropertyInfo property)
+    private static void WriteProperty(
+        Utf8JsonWriter writer,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)] Type owner,
+        PropertyInfo property)
     {
         writer.WriteStartObject();
         writer.WriteString("name", property.Name);
@@ -394,10 +407,14 @@ public static partial class SagaExports
             (property.GetGetMethod(nonPublic: true) is not null ? " get;" : string.Empty) +
             (property.GetSetMethod(nonPublic: true) is not null ? " set;" : string.Empty);
         writer.WriteString("signature", $"{FormatType(property.PropertyType)} {property.Name} {{{accessors} }}");
+        WriteSummary(writer, ApiDocumentation.Member(owner, property.Name));
         writer.WriteEndObject();
     }
 
-    private static void WriteEvent(Utf8JsonWriter writer, EventInfo @event)
+    private static void WriteEvent(
+        Utf8JsonWriter writer,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)] Type owner,
+        EventInfo @event)
     {
         var handlerType = @event.EventHandlerType is { } type ? FormatType(type) : "object";
         writer.WriteStartObject();
@@ -405,19 +422,25 @@ public static partial class SagaExports
         writer.WriteString("kind", "event");
         writer.WriteString("type", handlerType);
         writer.WriteString("signature", $"event {handlerType} {@event.Name}");
+        WriteSummary(writer, ApiDocumentation.Member(owner, @event.Name));
         writer.WriteEndObject();
     }
 
-    private static void WriteMethod(Utf8JsonWriter writer, MethodInfo method)
+    private static void WriteMethod(
+        Utf8JsonWriter writer,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)] Type owner,
+        MethodInfo method)
     {
         var parameters = method.GetParameters();
         var parameterList = string.Join(", ", parameters.Select(FormatParameter));
+        var documentation = ApiDocumentation.Member(owner, method.Name);
 
         writer.WriteStartObject();
         writer.WriteString("name", method.Name);
         writer.WriteString("kind", "method");
         writer.WriteString("type", FormatType(method.ReturnType));
         writer.WriteString("signature", $"{FormatType(method.ReturnType)} {method.Name}({parameterList})");
+        WriteSummary(writer, documentation);
         writer.WriteStartArray("parameters");
         foreach (var parameter in parameters)
         {
@@ -429,11 +452,26 @@ public static partial class SagaExports
                 writer.WriteString("default", defaultValue);
             }
 
+            if (parameter.Name is { } parameterName &&
+                documentation is not null &&
+                documentation.Parameters.TryGetValue(parameterName, out var description))
+            {
+                writer.WriteString("description", description);
+            }
+
             writer.WriteEndObject();
         }
 
         writer.WriteEndArray();
         writer.WriteEndObject();
+    }
+
+    private static void WriteSummary(Utf8JsonWriter writer, MemberDocumentation? documentation)
+    {
+        if (documentation is { Summary.Length: > 0 })
+        {
+            writer.WriteString("summary", documentation.Summary);
+        }
     }
 
     private static string FormatParameter(ParameterInfo parameter)

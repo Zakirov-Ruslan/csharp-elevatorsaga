@@ -136,6 +136,9 @@ original `documentation.html` and updated to the C# API.
 - Autocomplete uses metadata reflected from the Contracts assembly at boot: members after `.` are
   filtered by a lightweight type hint (`IElevator elevator`, `var e = elevators[0]`, `foreach` over
   `elevators`/`floors`/`Passengers`), methods insert as snippets, and lists offer common LINQ calls.
+- The Contracts XML documentation is embedded and parsed once, so completion details and hover
+  tooltips show the real summaries (and parameter descriptions) for API members, types and inferred
+  local variables.
 - **Compile** checks the code without starting the level, and **Run** compiles and starts it. Both
   open the problems panel under the editor, where each diagnostic can be clicked to jump to its
   location; the **Problems** button (or the panel's ×) toggles that panel.
