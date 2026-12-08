@@ -1,10 +1,14 @@
 # C# Elevator Saga
 
-A clone of [Elevator Saga](https://github.com/magwo/elevatorsaga) where the game is programmed in
-**C#** instead of JavaScript. Player code is compiled in the browser with **Roslyn** and executed
-inside the **.NET WebAssembly** runtime; the UI is **React + TypeScript + Monaco**.
+A C# port of [Elevator Saga](https://github.com/magwo/elevatorsaga) by Magnus Wolffelt, where the
+game is programmed in **C#** instead of JavaScript. Player code is compiled in the browser with
+**Roslyn** and executed inside the **.NET WebAssembly** runtime; the UI is
+**React + TypeScript + Monaco**.
 
 Everything runs client side — no server, no uploads, no CDN calls.
+
+The original game and this port are both released under the MIT license (see
+[Credits](#credits) and [LICENSE](LICENSE)).
 
 ## Layout
 
@@ -175,3 +179,22 @@ original `documentation.html` and updated to the C# API.
 four original win conditions. Custom levels with tweakable elevator speed/acceleration/spawn rate are
 a natural next step: `LevelOptions` already contains the knobs, and `Level` pairs them with a
 `ChallengeCondition`.
+
+## Credits
+
+This project is a reimplementation and would not exist without the original:
+
+- **[Elevator Saga](https://github.com/magwo/elevatorsaga)** by **Magnus Wolffelt** — the game
+  concept, rules, level definitions (`challenges.js`), API shape and visual style.
+  Play the original at <https://play.elevatorsaga.com>.
+- The passenger silhouettes, elevator geometry and floor layout follow the original game's CSS and
+  canvas code; the engine is a port of its `world.js` / `elevator.js` / `passenger.js` behaviour.
+
+The original is MIT licensed; its copyright notice and license text are reproduced in
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Third-party libraries (Roslyn,
+`Basic.Reference.Assemblies`, React, Monaco Editor, Vite) are used under their own licenses.
+
+## License
+
+[MIT](LICENSE) © 2026 Ruslan Zakirov.
+
