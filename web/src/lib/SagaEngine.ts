@@ -18,6 +18,7 @@ interface WorkerExports {
     GetLevelsJson(): string
     CompileUserCode(code: string): string
     StartLevel(levelNumber: number, seed: number): string
+    PreviewLevel(levelNumber: number): string
     GetSimulationStateJson(dtSeconds: number): string
     GetSimulationStateSnapshotJson(): string
     SetPaused(paused: boolean): void
@@ -36,6 +37,7 @@ type Pending = {
 type HostMessage =
   | { kind: 'compile'; code: string }
   | { kind: 'start'; level: number; seed: number }
+  | { kind: 'preview'; level: number }
   | { kind: 'frame'; dt: number }
   | { kind: 'snapshot' }
   | { kind: 'pause'; paused: boolean }
@@ -123,6 +125,10 @@ export class SagaEngine {
 
   async startLevel(level: number, seed = 0): Promise<StartOutcome> {
     return this.request<StartOutcome>({ kind: 'start', level, seed })
+  }
+
+  async preview(level: number): Promise<SimulationState> {
+    return this.request<SimulationState>({ kind: 'preview', level })
   }
 
   async frame(dtSeconds: number): Promise<SimulationState> {

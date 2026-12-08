@@ -1,4 +1,5 @@
 ﻿using CSharpElevatorSaga.Engine;
+using System.Text.Json;
 using Xunit;
 
 namespace CSharpElevatorSaga.Engine.Tests;
@@ -25,6 +26,27 @@ public class SimulationWorldTests
         {
             Assert.True(floor.IsDownButtonPressed);
         }
+    }
+
+    [Fact]
+    public void FreshLevelSerializesAsAnEmptyLayoutPreview()
+    {
+        var runner = new SimulationRunner(
+            new LevelOptions { FloorCount = 5, ElevatorCount = 2, SpawnRate = 4.0, ElevatorCapacities = new[] { 4, 6 } },
+            ChallengeCondition.PerpetualDemo(),
+            seed: 11);
+
+        var state = JsonDocument.Parse(SimulationStateWriter.WriteJson(runner)).RootElement;
+
+        Assert.Equal(5, state.GetProperty("floors").GetArrayLength());
+        Assert.Equal(2, state.GetProperty("elevators").GetArrayLength());
+        Assert.Equal(0.0, state.GetProperty("elapsed").GetDouble());
+        Assert.All(
+            state.GetProperty("floors").EnumerateArray(),
+            floor => Assert.Empty(floor.GetProperty("waiting").EnumerateArray()));
+        Assert.All(
+            state.GetProperty("elevators").EnumerateArray(),
+            elevator => Assert.Empty(elevator.GetProperty("passengers").EnumerateArray()));
     }
 
     [Fact]

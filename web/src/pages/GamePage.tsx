@@ -23,8 +23,10 @@ export function GamePage() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const stageRef = useRef<HTMLDivElement | null>(null)
   const stateRef = useRef<SimulationState | null>(null)
+  const previewRef = useRef<SimulationState | null>(null)
   const presenterRef = useRef<PassengerPresenter | null>(null)
   const frameHandle = useRef<number | null>(null)
+  const runId = useRef(0)
   const lastTimestamp = useRef<number | null>(null)
   const running = useRef(false)
 
@@ -43,6 +45,7 @@ export function GamePage() {
   const [problemsOpen, setProblemsOpen] = useState(false)
   const [hasCompileResult, setHasCompileResult] = useState(false)
   const [apiMetadata, setApiMetadata] = useState<ApiMetadata | null>(null)
+  const [hasPreview, setHasPreview] = useState(false)
 
   const currentLevel = levels.find((level) => level.number === levelNumber) ?? null
 
@@ -126,10 +129,15 @@ export function GamePage() {
     }
 
     const dtSeconds = previous === null ? 0 : Math.min((timestamp - previous) / 1000, 0.25)
+    const currentRun = runId.current
 
     engine
       .frame(dtSeconds)
       .then((state) => {
+        if (currentRun !== runId.current) {
+          return
+        }
+
         stateRef.current = state
         setStats(state)
         setPaused(state.paused)
@@ -216,6 +224,7 @@ export function GamePage() {
 
       lastTimestamp.current = null
       running.current = true
+      runId.current += 1
       setPaused(false)
       engine.setPaused(false)
 
@@ -286,25 +295,101 @@ export function GamePage() {
     setCompileInfo('Reset to the default controller')
   }, [])
 
+  // Switching the challenge drops the current run and shows the new level's preview instead.
+  const changeLevel = useCallback(
+    (next: number) => {
+      if (next === levelNumber) {
+        return
+      }
+
+      setLevelNumber(next)
+      running.current = false
+      runId.current += 1
+      lastTimestamp.current = null
+      setPaused(true)
+      engineRef.current?.stop()
+      stateRef.current = null
+      previewRef.current = null
+      setHasPreview(false)
+      setStats(null)
+      getPresenter().reset()
+    },
+    [getPresenter, levelNumber],
+  )
+
   const errorCount = diagnostics.filter((diagnostic) => diagnostic.severity === 'error').length
 
   const measureViewport = useCallback((state: SimulationState | null) => {
     const stage = stageRef.current
-    return worldViewport(state, stage?.clientWidth ?? 0, stage?.clientHeight ?? 0)
+    if (!stage) {
+      return worldViewport(state, 0, 0)
+    }
+
+    // The padded stage must not produce scrollbars, so measure the content box only.
+    const style = getComputedStyle(stage)
+    const width = stage.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+    const height = stage.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
+    return worldViewport(state, width, height)
   }, [])
+
+  // Shown until the first frame of a run replaces it, so the stage is never blank.
+  const drawPreview = useCallback(() => {
+    const canvas = canvasRef.current
+    const preview = previewRef.current
+    if (!canvas || !preview || stateRef.current) {
+      return
+    }
+
+    renderWorld(canvas, preview, measureViewport(preview))
+  }, [measureViewport])
+
+  // One preview per level, fetched without compiling so it works right after boot.
+  useEffect(() => {
+    const engine = engineRef.current
+    if (!engine || status !== 'ready') {
+      return
+    }
+
+    let cancelled = false
+    engine
+      .preview(levelNumber)
+      .then((preview) => {
+        if (cancelled) {
+          return
+        }
+
+        previewRef.current = preview
+        setHasPreview(true)
+        drawPreview()
+      })
+      .catch(() => {
+        // Boot or level lookup failed; the stage keeps its last frame.
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [drawPreview, levelNumber, status])
 
   // Re-render on resize so the canvas keeps filling its panel.
   useEffect(() => {
     const onResize = () => {
       const canvas = canvasRef.current
-      if (canvas) {
-        renderWorld(canvas, stateRef.current, measureViewport(stateRef.current), getPresenter().frame)
+      if (!canvas) {
+        return
+      }
+
+      const state = stateRef.current
+      if (state) {
+        renderWorld(canvas, state, measureViewport(state), getPresenter().frame)
+      } else {
+        drawPreview()
       }
     }
 
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
-  }, [getPresenter, measureViewport])
+  }, [drawPreview, getPresenter, measureViewport])
 
   return (
     <main className="game-layout">
@@ -315,7 +400,7 @@ export function GamePage() {
             <select
               id="level-select"
               value={levelNumber}
-              onChange={(event) => setLevelNumber(Number(event.target.value))}
+              onChange={(event) => changeLevel(Number(event.target.value))}
             >
               {levels.map((level) => (
                 <option key={level.number} value={level.number}>
@@ -333,7 +418,12 @@ export function GamePage() {
             <button type="button" className="button button--ghost" onClick={() => changeTimeScale(1.618)}>
               +
             </button>
-            <button type="button" className="button" onClick={togglePause} disabled={status !== 'ready'}>
+            <button
+              type="button"
+              className="button"
+              onClick={togglePause}
+              disabled={status !== 'ready' || stats === null}
+            >
               {paused ? 'Resume' : 'Pause'}
             </button>
           </div>
@@ -352,13 +442,15 @@ export function GamePage() {
           <Stat
             label="Status"
             value={
-              stats?.challenge === 'succeeded'
-                ? 'Succeeded'
-                : stats?.challenge === 'failed'
-                  ? 'Failed'
-                  : paused
-                    ? 'Paused'
-                    : 'Running'
+              stats === null
+                ? 'Not started'
+                : stats.challenge === 'succeeded'
+                  ? 'Succeeded'
+                  : stats.challenge === 'failed'
+                    ? 'Failed'
+                    : paused
+                      ? 'Paused'
+                      : 'Running'
             }
             tone={stats?.challenge === 'succeeded' ? 'ok' : stats?.challenge === 'failed' ? 'bad' : undefined}
           />
@@ -373,7 +465,12 @@ export function GamePage() {
 
         <div className="stage-status">
           <span className={`status-dot status-dot--${status}`} />
-          <span>{status === 'ready' ? compileInfo || statusMessage : statusMessage}</span>
+          <span>
+            {status === 'ready'
+              ? compileInfo ||
+                (stats === null && hasPreview ? 'Level preview — press Run to start' : statusMessage)
+              : statusMessage}
+          </span>
           {errorCount > 0 && <span className="stage-status__errors">{errorCount} error(s)</span>}
         </div>
       </section>

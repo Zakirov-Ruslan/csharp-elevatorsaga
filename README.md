@@ -73,6 +73,15 @@ the right after leaving. Animation clocks use `state.elapsed` deltas instead of 
 pausing and the time scale behave exactly like the simulation; above 8× speed passengers snap
 between positions instead of animating.
 
+### Level preview without compiling
+
+`SagaExports.PreviewLevel(level)` builds the world for the selected challenge and serializes it with
+the same writer, but never attaches a controller and never advances time. The payload is a regular
+`SimulationState`, so the stage renders the empty building — floors, shafts, elevators, call buttons
+— the moment the runtime boots, and the renderer needs no preview-specific code. The stage keeps
+that frame until the first real frame of a run replaces it; changing the challenge stops the current
+run, resets the statistics and shows the new level's preview.
+
 ### Why a Web Worker
 
 The .NET runtime is created at **module scope** of `web/src/worker/saga.worker.ts`, because

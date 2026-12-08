@@ -202,6 +202,26 @@ public static partial class SagaExports
     }
 
     /// <summary>
+    /// Initial layout of a level, in the same shape as a simulation frame, so the stage can be
+    /// drawn before anything is compiled or started. Never touches <see cref="_runner"/> and
+    /// never advances the world.
+    /// </summary>
+    [JSExport]
+    public static string PreviewLevel(int levelNumber)
+    {
+        try
+        {
+            var level = LevelCatalog.Get(levelNumber);
+            var preview = new SimulationRunner(level.Options, level.Condition);
+            return SimulationStateWriter.WriteJson(preview);
+        }
+        catch (Exception ex)
+        {
+            return EmptyStateJson(ex.ToString());
+        }
+    }
+
+    /// <summary>
     /// The per-frame call: advances the simulation by <paramref name="dtSeconds"/> and returns
     /// the whole world state as one JSON document.
     /// </summary>

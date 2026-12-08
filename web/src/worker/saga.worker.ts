@@ -20,6 +20,7 @@ interface SagaExports {
   GetLevelsJson(): string
   CompileUserCode(code: string): string
   StartLevel(levelNumber: number, seed: number): string
+  PreviewLevel(levelNumber: number): string
   GetSimulationStateJson(dtSeconds: number): string
   GetSimulationStateSnapshotJson(): string
   SetPaused(paused: boolean): void
@@ -32,6 +33,7 @@ interface SagaExports {
 type HostMessage =
   | { kind: 'compile'; code: string; id: number }
   | { kind: 'start'; level: number; seed: number; id: number }
+  | { kind: 'preview'; level: number; id: number }
   | { kind: 'frame'; dt: number; id: number }
   | { kind: 'snapshot'; id: number }
   | { kind: 'pause'; paused: boolean }
@@ -111,6 +113,11 @@ self.onmessage = (event: MessageEvent<HostMessage>) => {
 
       case 'start': {
         reply(message.id, parseJson<StartOutcome>(saga.StartLevel(message.level, message.seed)))
+        return
+      }
+
+      case 'preview': {
+        reply(message.id, parseJson<SimulationState>(saga.PreviewLevel(message.level)))
         return
       }
 
