@@ -3,6 +3,7 @@
 // call per frame, and the worker keeps the UI thread off the simulation hot path.
 
 import type {
+  ApiMetadata,
   CompileOutcome,
   LevelInfo,
   OverrideSnippet,
@@ -23,6 +24,7 @@ interface WorkerExports {
     SetTimeScale(timeScale: number): void
     StopSimulation(): void
     GetOverrideSnippetsJson(): string
+    GetApiMetadataJson(): string
   }
 }
 
@@ -41,6 +43,7 @@ type HostMessage =
   | { kind: 'stop' }
   | { kind: 'levels' }
   | { kind: 'snippets' }
+  | { kind: 'api' }
 
 type WorkerMessage =
   | { type: 'ready' }
@@ -136,6 +139,10 @@ export class SagaEngine {
 
   async snippets(): Promise<OverrideSnippet[]> {
     return this.request<OverrideSnippet[]>({ kind: 'snippets' })
+  }
+
+  async api(): Promise<ApiMetadata> {
+    return this.request<ApiMetadata>({ kind: 'api' })
   }
 
   setPaused(paused: boolean): void {

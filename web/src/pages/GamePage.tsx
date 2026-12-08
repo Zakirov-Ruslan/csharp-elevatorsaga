@@ -4,6 +4,7 @@ import { PassengerPresenter } from '../lib/passengerPresenter'
 import { SagaEngine } from '../lib/SagaEngine'
 import { renderWorld, worldViewport } from '../lib/renderWorld'
 import type {
+  ApiMetadata,
   CompileDiagnostic,
   CompileOutcome,
   LevelInfo,
@@ -41,6 +42,7 @@ export function GamePage() {
   const [compileInfo, setCompileInfo] = useState<string>('')
   const [problemsOpen, setProblemsOpen] = useState(false)
   const [hasCompileResult, setHasCompileResult] = useState(false)
+  const [apiMetadata, setApiMetadata] = useState<ApiMetadata | null>(null)
 
   const currentLevel = levels.find((level) => level.number === levelNumber) ?? null
 
@@ -68,10 +70,15 @@ export function GamePage() {
 
         setStatus('ready')
         setStatusMessage('Runtime ready')
-        const [levelList, snippetList] = await Promise.all([engine.levels(), engine.snippets()])
+        const [levelList, snippetList, api] = await Promise.all([
+          engine.levels(),
+          engine.snippets(),
+          engine.api(),
+        ])
         if (!disposed) {
           setLevels(levelList)
           setSnippets(snippetList)
+          setApiMetadata(api)
         }
       })
       .catch((error: unknown) => {
@@ -384,6 +391,7 @@ export function GamePage() {
         problemsOpen={problemsOpen}
         hasCompileResult={hasCompileResult}
         onToggleProblems={toggleProblems}
+        apiMetadata={apiMetadata}
       />
     </main>
   )

@@ -1,110 +1,34 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Editor, { type Monaco, type OnMount } from '@monaco-editor/react'
-import type { editor as MonacoEditor } from 'monaco-editor'
-import type { CompileDiagnostic, OverrideSnippet } from '../lib/types'
+import type { IRange, Position, editor as MonacoEditor } from 'monaco-editor'
+import {
+  COLLECTION_COMPLETIONS,
+  CSHARP_KEYWORDS,
+  collectDeclaredVariables,
+  collectOverriddenMethodNames,
+  collectionElementType,
+  resolveExpressionType,
+} from '../lib/csharpSource'
+import type { ApiMember, ApiMetadata, CompileDiagnostic, OverrideSnippet } from '../lib/types'
 import { configureMonaco } from '../lib/monacoSetup'
 
 const MONACO_LANGUAGE = 'csharp'
 
+const SEVERITIES = ['error', 'warning', 'info'] as const
+type Severity = (typeof SEVERITIES)[number]
+
 configureMonaco()
 
-/** Removes comments and literals so declarations inside them are not treated as overrides. */
-function stripCommentsAndStrings(code: string): string {
-  let result = ''
-  let i = 0
-
-  while (i < code.length) {
-    const two = code.slice(i, i + 2)
-
-    if (two === '//') {
-      const end = code.indexOf('\n', i)
-      i = end === -1 ? code.length : end
-      result += ' '
-      continue
-    }
-
-    if (two === '/*') {
-      const end = code.indexOf('*/', i + 2)
-      i = end === -1 ? code.length : end + 2
-      result += ' '
-      continue
-    }
-
-    if (code.startsWith('"""', i)) {
-      const end = code.indexOf('"""', i + 3)
-      i = end === -1 ? code.length : end + 3
-      result += '""'
-      continue
-    }
-
-    if (code[i] === '@' && code[i + 1] === '"') {
-      i += 2
-      while (i < code.length) {
-        if (code[i] === '"' && code[i + 1] === '"') {
-          i += 2
-          continue
-        }
-        if (code[i] === '"') {
-          i += 1
-          break
-        }
-        i += 1
-      }
-      result += '""'
-      continue
-    }
-
-    if (code[i] === '"') {
-      i += 1
-      while (i < code.length) {
-        if (code[i] === '\\') {
-          i += 2
-          continue
-        }
-        if (code[i] === '"') {
-          i += 1
-          break
-        }
-        i += 1
-      }
-      result += '""'
-      continue
-    }
-
-    if (code[i] === "'") {
-      i += 1
-      while (i < code.length) {
-        if (code[i] === '\\') {
-          i += 2
-          continue
-        }
-        if (code[i] === "'") {
-          i += 1
-          break
-        }
-        i += 1
-      }
-      result += "''"
-      continue
-    }
-
-    result += code[i]
-    i += 1
+function methodSnippet(member: ApiMember): string {
+  const parameters = member.parameters ?? []
+  if (parameters.length === 0) {
+    return `${member.name}()`
   }
 
-  return result
-}
-
-/** Names of methods already overridden in the editor, so the menu can disable them. */
-function collectOverriddenMethodNames(code: string): Set<string> {
-  const names = new Set<string>()
-  const pattern = /\boverride\s+[^;{}()]*?\b([A-Za-z_]\w*)\s*\(/g
-
-  for (const match of stripCommentsAndStrings(code).matchAll(pattern)) {
-    names.add(match[1])
-  }
-
-  return names
+  const placeholders = parameters.map(
+    (parameter, index) => `\${${index + 1}:${parameter.default ?? parameter.name}}`,
+  )
+  return `${member.name}(${placeholders.join(', ')})`
 }
 
 function useMonacoCSharp(monaco: Monaco | null) {
@@ -195,6 +119,7 @@ export interface CodeEditorProps {
   problemsOpen: boolean
   hasCompileResult: boolean
   onToggleProblems: () => void
+  apiMetadata: ApiMetadata | null
 }
 
 export function CodeEditor({
@@ -210,6 +135,7 @@ export function CodeEditor({
   problemsOpen,
   hasCompileResult,
   onToggleProblems,
+  apiMetadata,
 }: CodeEditorProps) {
   const [monacoInstance, setMonacoInstance] = useState<Monaco | null>(null)
   const editorRef = useRef<MonacoEditor.IStandaloneCodeEditor | null>(null)
@@ -219,8 +145,164 @@ export function CodeEditor({
   const [snippetsRequested, setSnippetsRequested] = useState(false)
   const implementedOverrides = useMemo(() => collectOverriddenMethodNames(value), [value])
   const issueCount = diagnostics.length
+  const [hiddenSeverities, setHiddenSeverities] = useState<Set<Severity>>(new Set())
+  const severityCounts = useMemo(() => {
+    const counts: Record<Severity, number> = { error: 0, warning: 0, info: 0 }
+    for (const diagnostic of diagnostics) {
+      counts[diagnostic.severity] += 1
+    }
+    return counts
+  }, [diagnostics])
+  const visibleDiagnostics = useMemo(
+    () => diagnostics.filter((diagnostic) => !hiddenSeverities.has(diagnostic.severity)),
+    [diagnostics, hiddenSeverities],
+  )
+
+  const toggleSeverity = useCallback((severity: Severity) => {
+    setHiddenSeverities((current) => {
+      const next = new Set(current)
+      if (next.has(severity)) {
+        next.delete(severity)
+      } else {
+        next.add(severity)
+      }
+      return next
+    })
+  }, [])
 
   useMonacoCSharp(monacoInstance)
+
+  // Autocomplete is built from the Contracts metadata loaded once at boot.
+  useEffect(() => {
+    const monaco = monacoInstance
+    if (!monaco || !apiMetadata) {
+      return
+    }
+
+    const kinds = monaco.languages.CompletionItemKind
+    const snippetRule = monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet
+    const typesByName = new Map(apiMetadata.types.map((type) => [type.name, type]))
+    const controllerProperties =
+      typesByName
+        .get('ElevatorControllerBase')
+        ?.members.filter((member) => member.kind === 'property') ?? []
+
+    const memberItems = (typeName: string, range: IRange) => {
+      if (collectionElementType(typeName)) {
+        return COLLECTION_COMPLETIONS.map((member, index) => ({
+          label: member.name,
+          kind: member.kind === 'method' ? kinds.Method : kinds.Property,
+          insertText: member.snippet,
+          insertTextRules: member.kind === 'method' ? snippetRule : undefined,
+          detail: member.detail,
+          range,
+          sortText: `00${index}`,
+        }))
+      }
+
+      const apiType = typesByName.get(typeName)
+      if (!apiType) {
+        return []
+      }
+
+      return apiType.members.map((member) => {
+        const isMethod = member.kind === 'method'
+        return {
+          label: member.name,
+          kind: isMethod ? kinds.Method : member.kind === 'event' ? kinds.Event : kinds.Property,
+          insertText: isMethod ? methodSnippet(member) : member.name,
+          insertTextRules: isMethod ? snippetRule : undefined,
+          detail: member.signature,
+          range,
+          sortText: `00${member.name}`,
+        }
+      })
+    }
+
+    const generalItems = (
+      range: IRange,
+      declarations: Map<string, string>,
+    ) => [
+      ...Array.from(declarations, ([name, type]) => ({
+        label: name,
+        kind: kinds.Variable,
+        insertText: name,
+        detail: type,
+        range,
+        sortText: `00${name}`,
+      })),
+      ...controllerProperties.map((member) => ({
+        label: member.name,
+        kind: kinds.Property,
+        insertText: member.name,
+        detail: member.signature,
+        range,
+        sortText: `01${member.name}`,
+      })),
+      ...apiMetadata.types.map((type) => ({
+        label: type.name,
+        kind: type.kind === 'interface' ? kinds.Interface : kinds.Class,
+        insertText: type.name,
+        detail: type.kind,
+        range,
+        sortText: `10${type.name}`,
+      })),
+      ...apiMetadata.enums.flatMap((enumType) => [
+        {
+          label: enumType.name,
+          kind: kinds.Enum,
+          insertText: enumType.name,
+          detail: 'enum',
+          range,
+          sortText: `10${enumType.name}`,
+        },
+        ...enumType.values.map((value) => ({
+          label: value,
+          kind: kinds.EnumMember,
+          insertText: value,
+          detail: `${enumType.name}.${value}`,
+          range,
+          sortText: `11${value}`,
+        })),
+      ]),
+      ...CSHARP_KEYWORDS.map((keyword) => ({
+        label: keyword,
+        kind: kinds.Keyword,
+        insertText: keyword,
+        range,
+        sortText: `20${keyword}`,
+      })),
+    ]
+
+    const provider = monaco.languages.registerCompletionItemProvider(MONACO_LANGUAGE, {
+      triggerCharacters: ['.'],
+      provideCompletionItems: (model: MonacoEditor.ITextModel, position: Position) => {
+        const word = model.getWordUntilPosition(position)
+        const range = new monaco.Range(
+          position.lineNumber,
+          word.startColumn,
+          position.lineNumber,
+          word.endColumn,
+        )
+        const lineBefore = model.getLineContent(position.lineNumber).slice(0, position.column - 1)
+        const before = lineBefore.slice(0, lineBefore.length - word.word.length)
+        const memberAccess =
+          /([A-Za-z_]\w*(?:\([^()]*\))?(?:\s*\.\s*[A-Za-z_]\w*(?:\([^()]*\))?|\[\s*\d+\s*\])*)\s*\.\s*$/.exec(
+            before,
+          )
+        const code = model.getValue()
+
+        if (memberAccess) {
+          const typeName = resolveExpressionType(memberAccess[1], collectDeclaredVariables(code), apiMetadata)
+          return { suggestions: typeName ? memberItems(typeName, range) : [] }
+        }
+
+        return { suggestions: generalItems(range, collectDeclaredVariables(code)) }
+      },
+    })
+
+    return () => provider.dispose()
+  }, [apiMetadata, monacoInstance])
 
   const handleMount: OnMount = useCallback((editor, monaco) => {
     editorRef.current = editor
@@ -421,10 +503,30 @@ export function CodeEditor({
       {problemsOpen && (
         <section className="problems-panel" id="compiler-problems" aria-label="Compiler problems">
           <header className="problems-panel__header">
-            <span className="problems-panel__title">
-              Problems
-              {issueCount > 0 && <span className="problems-panel__count">{issueCount}</span>}
-            </span>
+            <div className="problems-panel__summary">
+              <span className="problems-panel__title">
+                Problems
+                {issueCount > 0 && <span className="problems-panel__count">{issueCount}</span>}
+              </span>
+
+              {issueCount > 0 &&
+                SEVERITIES.map((severity) => {
+                  const hidden = hiddenSeverities.has(severity)
+                  return (
+                    <button
+                      key={severity}
+                      type="button"
+                      className={`problems-panel__filter problems-panel__filter--${severity}${hidden ? ' is-off' : ''}`}
+                      aria-pressed={!hidden}
+                      title={`${hidden ? 'Show' : 'Hide'} ${severity} messages`}
+                      onClick={() => toggleSeverity(severity)}
+                    >
+                      {severity} {severityCounts[severity]}
+                    </button>
+                  )
+                })}
+            </div>
+
             <button
               type="button"
               className="problems-panel__close"
@@ -439,9 +541,11 @@ export function CodeEditor({
             <p className="problems-panel__empty">
               {hasCompileResult ? 'No problems found.' : 'Run or compile the code to see problems.'}
             </p>
+          ) : visibleDiagnostics.length === 0 ? (
+            <p className="problems-panel__empty">All problems are hidden by the current filter.</p>
           ) : (
             <ul className="problems-panel__list">
-              {diagnostics.map((diagnostic, index) => (
+              {visibleDiagnostics.map((diagnostic, index) => (
                 <li key={`${diagnostic.id}-${index}`}>
                   <button
                     type="button"

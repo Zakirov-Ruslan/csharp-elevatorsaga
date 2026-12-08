@@ -77,6 +77,38 @@ export interface LevelInfo {
   capacities: number[]
 }
 
+export type ApiMemberKind = 'property' | 'method' | 'event'
+
+export interface ApiParameter {
+  name: string
+  type: string
+  default?: string
+}
+
+export interface ApiMember {
+  name: string
+  kind: ApiMemberKind
+  type: string
+  signature: string
+  parameters?: ApiParameter[]
+}
+
+export interface ApiType {
+  name: string
+  kind: 'interface' | 'class'
+  members: ApiMember[]
+}
+
+export interface ApiEnum {
+  name: string
+  values: string[]
+}
+
+export interface ApiMetadata {
+  types: ApiType[]
+  enums: ApiEnum[]
+}
+
 export interface OverrideSnippet {
   name: string
   signature: string

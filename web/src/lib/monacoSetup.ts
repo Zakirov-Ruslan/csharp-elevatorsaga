@@ -1,4 +1,8 @@
 ﻿import * as monaco from 'monaco-editor/editor/editor.api'
+// editor.api ships the widget without editor contributions, so the suggest widget and
+// snippet insertion (used by autocomplete) have to be imported explicitly.
+import 'monaco-editor/editor/contrib/suggest/browser/suggestController'
+import 'monaco-editor/editor/contrib/snippet/browser/snippetController2'
 import { loader } from '@monaco-editor/react'
 import EditorWorker from 'monaco-editor/editor/editor.worker?worker'
 

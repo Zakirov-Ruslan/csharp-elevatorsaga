@@ -6,7 +6,14 @@
 //    inside a message handler never resolves, because the worker event loop stays blocked.
 //  * [JSExport] members are exposed per C# namespace: exports.CSharpElevatorSaga.Wasm.SagaExports.
 
-import type { CompileOutcome, LevelInfo, OverrideSnippet, SimulationState, StartOutcome } from '../lib/types'
+import type {
+  ApiMetadata,
+  CompileOutcome,
+  LevelInfo,
+  OverrideSnippet,
+  SimulationState,
+  StartOutcome,
+} from '../lib/types'
 
 interface SagaExports {
   Initialize(): string
@@ -19,6 +26,7 @@ interface SagaExports {
   SetTimeScale(timeScale: number): void
   StopSimulation(): void
   GetOverrideSnippetsJson(): string
+  GetApiMetadataJson(): string
 }
 
 type HostMessage =
@@ -31,6 +39,7 @@ type HostMessage =
   | { kind: 'stop' }
   | { kind: 'levels'; id: number }
   | { kind: 'snippets'; id: number }
+  | { kind: 'api'; id: number }
 
 const FRAMEWORK_URL = '/_framework/dotnet.js'
 
@@ -137,6 +146,11 @@ self.onmessage = (event: MessageEvent<HostMessage>) => {
 
       case 'snippets': {
         reply(message.id, parseJson<OverrideSnippet[]>(saga.GetOverrideSnippetsJson()))
+        return
+      }
+
+      case 'api': {
+        reply(message.id, parseJson<ApiMetadata>(saga.GetApiMetadataJson()))
         return
       }
     }

@@ -133,6 +133,9 @@ original `documentation.html` and updated to the C# API.
 - **Generate override ▾** (or `Ctrl+Shift+O`) inserts a stub for any overridable member at the end of
   the class. The list is built by reflecting over the real `ElevatorControllerBase`, so it cannot
   drift from the API; members already overridden in the editor are disabled.
+- Autocomplete uses metadata reflected from the Contracts assembly at boot: members after `.` are
+  filtered by a lightweight type hint (`IElevator elevator`, `var e = elevators[0]`, `foreach` over
+  `elevators`/`floors`/`Passengers`), methods insert as snippets, and lists offer common LINQ calls.
 - **Compile** checks the code without starting the level, and **Run** compiles and starts it. Both
   open the problems panel under the editor, where each diagnostic can be clicked to jump to its
   location; the **Problems** button (or the panel's ×) toggles that panel.
