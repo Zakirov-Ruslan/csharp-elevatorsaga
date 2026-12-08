@@ -1,0 +1,26 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
+    <WasmFingerprintAssets>false</WasmFingerprintAssets>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CSharpElevatorSaga.Contracts\CSharpElevatorSaga.Contracts.csproj" />
+    <ProjectReference Include="..\CSharpElevatorSaga.Engine\CSharpElevatorSaga.Engine.csproj" />
+    <ProjectReference Include="..\CSharpElevatorSaga.Compiler\CSharpElevatorSaga.Compiler.csproj" />
+  </ItemGroup>
+
+  <!--
+    Player code is compiled at runtime and loaded with Assembly.Load, which the trimmer
+    cannot see. Rooting the contract/engine assemblies keeps every member the generated
+    code may bind to (constructors, interface implementations, base virtual methods).
+  -->
+  <ItemGroup>
+    <TrimmerRootAssembly Include="CSharpElevatorSaga.Contracts" />
+    <TrimmerRootAssembly Include="CSharpElevatorSaga.Engine" />
+    <TrimmerRootAssembly Include="System.Runtime" />
+  </ItemGroup>
+</Project>

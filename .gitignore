@@ -1,0 +1,20 @@
+# Build output
+bin/
+obj/
+artifacts/
+
+# .NET WebAssembly bundle copied into the web app
+web/wasm/_framework/
+
+# Node
+node_modules/
+dist/
+*.local
+.vite/
+
+# Editor / OS
+.vs/
+.idea/
+*.user
+.DS_Store
+Thumbs.db
