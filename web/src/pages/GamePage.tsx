@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { CodeEditor } from '../components/CodeEditor'
+import { LevelSelect } from '../components/LevelSelect'
 import { PassengerPresenter } from '../lib/passengerPresenter'
 import { SagaEngine } from '../lib/SagaEngine'
 import { renderWorld, worldViewport } from '../lib/renderWorld'
@@ -397,17 +398,7 @@ export function GamePage() {
         <header className="stage-header">
           <div className="stage-header__level">
             <label htmlFor="level-select">Challenge</label>
-            <select
-              id="level-select"
-              value={levelNumber}
-              onChange={(event) => changeLevel(Number(event.target.value))}
-            >
-              {levels.map((level) => (
-                <option key={level.number} value={level.number}>
-                  #{level.number} — {level.condition}
-                </option>
-              ))}
-            </select>
+            <LevelSelect levels={levels} value={levelNumber} onChange={changeLevel} />
           </div>
 
           <div className="stage-header__controls">

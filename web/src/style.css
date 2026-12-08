@@ -108,6 +108,11 @@ body {
   overflow: hidden;
 }
 
+/* The challenge list opens out of the header, so this panel must not clip its own children. */
+.stage-panel {
+  overflow: visible;
+}
+
 .stage-header {
   display: flex;
   flex-wrap: wrap;
@@ -123,6 +128,7 @@ body {
   align-items: center;
   gap: 8px;
   font-size: 13px;
+  min-width: 0;
 }
 
 .stage-header__level label {
@@ -132,13 +138,111 @@ body {
   font-size: 11px;
 }
 
-.stage-header__level select {
+.level-select {
+  position: relative;
+  flex: 1 1 200px;
+  max-width: 360px;
+  min-width: 0;
+}
+
+.level-select__button {
+  width: 100%;
   font: inherit;
-  padding: 5px 8px;
+  font-size: 13px;
+  padding: 6px 30px 6px 11px;
   border-radius: 6px;
   border: 1px solid var(--border);
+  background-color: #fffdf8;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%237a7264' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.level-select__button:hover:not(:disabled) {
+  background-color: #f4eee3;
+  border-color: #cfc5b2;
+}
+
+.level-select__button:focus-visible {
+  outline: 2px solid rgba(179, 84, 30, 0.35);
+  outline-offset: 1px;
+  border-color: var(--accent);
+}
+
+.level-select__button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.level-select__value {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.level-select__list {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  width: max-content;
+  max-width: min(520px, calc(100vw - 32px));
+  max-height: 340px;
+  overflow: auto;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
   background: #fff;
-  max-width: 340px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 12px 32px rgba(47, 42, 34, 0.16);
+  scrollbar-width: thin;
+  scrollbar-color: #d8cfbe transparent;
+}
+
+.level-select__list::-webkit-scrollbar {
+  width: 10px;
+}
+
+.level-select__list::-webkit-scrollbar-thumb {
+  background: #d8cfbe;
+  border: 2px solid #fff;
+  border-radius: 999px;
+}
+
+.level-select__option {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.level-select__option.is-active {
+  background: #f4eee3;
+}
+
+.level-select__option.is-selected {
+  color: var(--accent-strong);
+  font-weight: 600;
+}
+
+.level-select__number {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  flex: 0 0 auto;
+}
+
+.level-select__option.is-selected .level-select__number {
+  color: var(--accent);
 }
 
 .stage-header__controls {
