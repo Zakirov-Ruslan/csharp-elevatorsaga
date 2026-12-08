@@ -89,6 +89,11 @@ public sealed class Passenger : IPassenger
         if (elevator.TryAddPassenger(this))
         {
             Ride = elevator;
+            if (WaitingOn is { } waitingFloor)
+            {
+                waitingFloor.RemoveWaitingPassenger(this);
+            }
+
             WaitingOn = null;
             EnterTimer = 1.0;
             return;

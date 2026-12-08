@@ -115,7 +115,6 @@ public sealed class SimulationWorld
         {
             if (_passengers[i].RemoveMe)
             {
-                _floors[_passengers[i].CurrentFloor].RemoveWaitingPassenger(_passengers[i]);
                 _passengers.RemoveAt(i);
             }
         }

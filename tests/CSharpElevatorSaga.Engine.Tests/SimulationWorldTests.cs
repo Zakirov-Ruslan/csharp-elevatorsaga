@@ -71,6 +71,44 @@ public class SimulationWorldTests
     }
 
     [Fact]
+    public void BoardingRemovesPassengerFromTheFloorQueue()
+    {
+        var runner = CreateRunner(floorCount: 3);
+        var world = runner.World;
+        var elevator = world.Elevators[0];
+        var controller = new GoToRequestedFloorsController();
+        runner.AttachController(controller);
+
+        AddPassengerOnFloor(world, 0, 2);
+        controller.Request(elevator, 2);
+
+        RunUntil(runner, () => elevator.Passengers.Count == 1, maxSeconds: 30);
+        Assert.Empty(world.Floors[0].WaitingPassengers);
+
+        RunUntil(runner, () => world.TransportedCount == 1, maxSeconds: 60);
+        Assert.All(world.Floors, floor => Assert.Empty(floor.WaitingPassengers));
+    }
+
+    [Fact]
+    public void PassengerStaysOnTheFloorWhenDirectionIndicatorsAreOff()
+    {
+        var runner = CreateRunner(floorCount: 3);
+        var world = runner.World;
+        var elevator = world.Elevators[0];
+        var controller = new IndicatorOffController();
+        runner.AttachController(controller);
+
+        var passenger = AddPassengerOnFloor(world, 0, 2);
+        controller.Request(elevator, 2);
+
+        RunUntil(runner, () => elevator.CurrentFloor == 2 && !elevator.IsMoving, maxSeconds: 30);
+
+        Assert.Empty(elevator.Passengers);
+        Assert.False(passenger.IsDone);
+        Assert.Contains(passenger, world.Floors[0].WaitingPassengers);
+    }
+
+    [Fact]
     public void PassengerCodeErrorPausesTheSimulation()
     {
         var runner = CreateRunner(floorCount: 4);
@@ -182,6 +220,32 @@ public class SimulationWorldTests
             foreach (var elevator in elevators)
             {
                 elevator.FloorButtonPressed += (e, floorNumber) => e.GoToFloor(floorNumber);
+            }
+        }
+
+        public void Update(double dt, IReadOnlyList<IElevator> elevators, IReadOnlyList<IFloor> floors)
+        {
+            foreach (var floorNumber in _requests)
+            {
+                elevators[0].GoToFloor(floorNumber);
+            }
+
+            _requests.Clear();
+        }
+    }
+
+    private sealed class IndicatorOffController : IElevatorController
+    {
+        private readonly List<int> _requests = new();
+
+        public void Request(IElevator elevator, int floorNumber) => _requests.Add(floorNumber);
+
+        public void Init(IReadOnlyList<IElevator> elevators, IReadOnlyList<IFloor> floors)
+        {
+            foreach (var elevator in elevators)
+            {
+                elevator.GoingUpIndicator = false;
+                elevator.GoingDownIndicator = false;
             }
         }
 
