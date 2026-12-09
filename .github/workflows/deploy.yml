@@ -22,7 +22,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # The WASM bundle (artifacts/ and web/wasm/_framework/) is git-ignored,
+      # The WASM bundle (artifacts/ and src/web/wasm/_framework/) is git-ignored,
       # so dotnet publish runs here as part of "npm run build".
       - name: Set up .NET
         uses: actions/setup-dotnet@v4
@@ -34,20 +34,20 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: src/web/package-lock.json
 
       - name: Configure Pages
         id: pages
         uses: actions/configure-pages@v5
 
       - name: Install npm packages
-        working-directory: web
+        working-directory: src/web
         run: npm ci
 
       # base_path is "/<repo>" for a project site and "" for <user>.github.io,
       # so the value always ends up as a valid Vite base ("/<repo>/" or "/").
       - name: Build WASM bundle and site
-        working-directory: web
+        working-directory: src/web
         env:
           BASE_PATH: ${{ steps.pages.outputs.base_path }}/
         run: npm run build
@@ -55,7 +55,7 @@ jobs:
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: web/dist
+          path: src/web/dist
 
   deploy:
     needs: build

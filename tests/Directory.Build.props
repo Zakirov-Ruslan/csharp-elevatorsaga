@@ -1,0 +1,10 @@
+<Project>
+
+  <!--
+    Directory.Build.props lives in src/ so the shared settings travel with the projects.
+    MSBuild stops at the nearest file walking up from a project, so the test project
+    re-imports it explicitly to keep the same LangVersion/analyzer settings.
+  -->
+  <Import Project="..\src\Directory.Build.props" />
+
+</Project>

@@ -2,7 +2,7 @@
 import react from '@vitejs/plugin-react'
 import { wasmBundle } from './scripts/wasmBundlePlugin'
 
-// The .NET publish output is copied to web/wasm/_framework by scripts/build-wasm.mjs and
+// The .NET publish output is copied to src/web/wasm/_framework by scripts/build-wasm.mjs and
 // served at /_framework by the wasmBundle plugin (dev: streamed, build: copied to dist).
 export default defineConfig({
   // GitHub Pages serves a project site from /<repo>/, so the deploy workflow sets BASE_PATH.

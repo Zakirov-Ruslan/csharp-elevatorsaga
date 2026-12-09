@@ -17,12 +17,14 @@ The original game and this port are both released under the MIT license (see
 
 | Path | Purpose |
 | --- | --- |
+| `src/CSharpElevatorSaga.sln` | Solution for all C# projects, including the test project under `tests/`. |
+| `src/Directory.Build.props` | Shared MSBuild settings (`LangVersion`, `Nullable`, analyzers) inherited by every project under `src/`; `tests/` imports the same file. |
 | `src/CSharpElevatorSaga.Contracts` | The contract between engine and player code: `IElevatorController`, `IElevator`, `IFloor`, `IPassenger`, `ElevatorControllerBase`. Also fed to Roslyn as a `MetadataReference`. |
 | `src/CSharpElevatorSaga.Engine` | Pure simulation: elevator physics, floors, passengers, destination queue facade, levels, batched state writer. No browser, no Roslyn. |
 | `src/CSharpElevatorSaga.Compiler` | Roslyn wrapper: `UserCodeCompiler.Compile(code)` → PE image + Monaco-shaped diagnostics, with a small result cache. |
 | `src/CSharpElevatorSaga.Wasm` | `[JSExport]` entry point hosted in a Web Worker. Also generates the override-snippet list from the real `ElevatorControllerBase`. |
 | `tests/CSharpElevatorSaga.Engine.Tests` | xUnit tests for physics, queueing, passenger flow and challenge evaluation. |
-| `web` | Vite + React + TS + Monaco front end, canvas renderer, docs page. |
+| `src/web` | Vite + React + TS + Monaco front end, canvas renderer, docs page. |
 
 ## Requirements
 
@@ -33,8 +35,8 @@ The original game and this port are both released under the MIT license (see
 ## Run
 
 ```bash
-# 1. publish the .NET bundle into web/wasm/_framework
-cd web
+# 1. publish the .NET bundle into src/web/wasm/_framework
+cd src/web
 npm install
 npm run build:wasm      # dotnet publish + copy
 
@@ -52,14 +54,14 @@ npm run preview
 Tests:
 
 ```bash
-dotnet test
+dotnet test src/CSharpElevatorSaga.sln
 ```
 
 ## Deploy (GitHub Pages)
 
 `.github/workflows/deploy.yml` publishes the site on every push to `main` (and on demand via
 *Run workflow*): it installs the .NET 10 SDK and Node 22, runs `npm ci` and `npm run build` (which
-publishes the untrimmed WASM bundle, type-checks and bundles with Vite), then uploads `web/dist`
+publishes the untrimmed WASM bundle, type-checks and bundles with Vite), then uploads `src/web/dist`
 with the official Pages actions.
 
 Repository setup, once:
@@ -81,7 +83,7 @@ npm run preview
 
 Notes:
 
-- `web/public/.nojekyll` ships into `dist/`, so the `_framework` folder survives Jekyll if the site
+- `src/web/public/.nojekyll` ships into `dist/`, so the `_framework` folder survives Jekyll if the site
   is ever deployed from a branch instead of Actions.
 - No `404.html` fallback is needed: routing is hash-based (`#/`, `#/docs`).
 - Pages cannot set custom headers, and none are required — the WASM host is single-threaded, so no
@@ -107,7 +109,7 @@ payload is ~1.3 KB.
 
 ### Passenger animation is presentation-only
 
-The engine never sends passenger coordinates. `web/src/lib/passengerPresenter.ts` diffs consecutive
+The engine never sends passenger coordinates. `src/web/src/lib/passengerPresenter.ts` diffs consecutive
 frames by `passenger.id` and derives the motion: stable queue slots on a floor, a one-second linear
 walk into an elevator slot (in elevator-local space, so it follows a moving car) and a short walk to
 the right after leaving. Animation clocks use `state.elapsed` deltas instead of wall-clock time, so
@@ -134,7 +136,7 @@ width to stay one pixel wide.
 
 ### Why a Web Worker
 
-The .NET runtime is created at **module scope** of `web/src/worker/saga.worker.ts`, because
+The .NET runtime is created at **module scope** of `src/web/src/worker/saga.worker.ts`, because
 `dotnet.create()` never completes when awaited from inside a message handler (the worker event loop
 is blocked there). Hosting it in a worker keeps Roslyn compilation (~1.7 s cold, ~0.1 s warm) and
 the simulation off the UI thread.

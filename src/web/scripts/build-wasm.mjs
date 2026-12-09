@@ -1,5 +1,5 @@
 ﻿#!/usr/bin/env node
-// Publishes the .NET WebAssembly bundle and copies it into web/wasm/_framework, where the
+// Publishes the .NET WebAssembly bundle and copies it into src/web/wasm/_framework, where the
 // Vite plugin serves it at /_framework in dev and copies it into dist on build.
 import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
@@ -8,8 +8,9 @@ import { fileURLToPath } from 'node:url'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const webRoot = resolve(here, '..')
-const repoRoot = resolve(webRoot, '..')
-const project = join(repoRoot, 'src', 'CSharpElevatorSaga.Wasm', 'CSharpElevatorSaga.Wasm.csproj')
+const srcRoot = resolve(webRoot, '..')
+const repoRoot = resolve(srcRoot, '..')
+const project = join(srcRoot, 'CSharpElevatorSaga.Wasm', 'CSharpElevatorSaga.Wasm.csproj')
 const publishDir = join(repoRoot, 'artifacts', 'wasm-publish')
 const target = join(webRoot, 'wasm', '_framework')
 
@@ -49,4 +50,4 @@ const count = readdirSync(target, { recursive: true })
   .filter((entry) => statSync(join(target, entry.toString())).isFile())
   .length
 
-console.log(`[build-wasm] copied ${count} files into web/wasm/_framework`)
+console.log(`[build-wasm] copied ${count} files into src/web/wasm/_framework`)

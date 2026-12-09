@@ -4,7 +4,7 @@ obj/
 artifacts/
 
 # .NET WebAssembly bundle copied into the web app
-web/wasm/_framework/
+src/web/wasm/_framework/
 
 # Node
 node_modules/
