@@ -8,6 +8,7 @@ const SECTIONS = [
   { id: 'elevator-events', title: 'Elevator events' },
   { id: 'floor', title: 'Floor object' },
   { id: 'passenger', title: 'Passenger object' },
+  { id: 'stage', title: 'Reading the stage' },
 ]
 
 // Section links share the docs route ("#/docs/<id>"), so App keeps rendering the docs page.
@@ -417,6 +418,48 @@ public sealed class MyController : ElevatorControllerBase
               </tr>
             </tbody>
           </table>
+        </section>
+
+        <section id="stage">
+          <h2>Reading the stage</h2>
+          <p>
+            The canvas draws the live simulation state, not just the animation, so it doubles as a
+            debugger. Every element maps to a member of the API:
+          </p>
+          <dl>
+            <dt>Direction indicators — the arrows inside the cabin</dt>
+            <dd>
+              <code>GoingUpIndicator</code> and <code>GoingDownIndicator</code>. An arrow is green while
+              its indicator is on and dim while it is off. Passengers waiting on a floor only board an
+              elevator whose indicator matches their direction, so keeping both off makes the car private,
+              and turning both on while it is idle makes it available to anyone.
+            </dd>
+            <dt>Destination queue — the numbers inside the cabin</dt>
+            <dd>
+              The floors currently in <code>DestinationQueue</code>, in queue order. The next target is
+              highlighted; <code>·</code> separates floors and <code>+N</code> means N more floors did not
+              fit into the row. An empty queue means the cabin shows no numbers.
+            </dd>
+            <dt>Pressed floor buttons — the dots on the shaft</dt>
+            <dd>
+              A yellow dot next to an elevator at a floor level means a passenger pressed that floor
+              button inside the car (<code>GetPressedFloors()</code>). The dots are independent of the
+              destination queue: a press only raises <code>FloorButtonPressed</code>, and queuing the
+              floor is up to your controller.
+            </dd>
+            <dt>Call buttons — the arrows next to the floor numbers</dt>
+            <dd>
+              The up/down triangles in the left margin show which call buttons are lit on that floor
+              (<code>IsUpButtonPressed</code> / <code>IsDownButtonPressed</code>): the up arrow turns green
+              for an up call, the down arrow turns red for a down call, and both stay grey while nobody is
+              waiting.
+            </dd>
+          </dl>
+          <p>
+            The <code>#N</code> label above a shaft is the elevator <code>Index</code>, and the{' '}
+            <code>+N</code> label next to a floor means that many waiting passengers did not fit into the
+            visible queue band.
+          </p>
         </section>
       </article>
     </main>
