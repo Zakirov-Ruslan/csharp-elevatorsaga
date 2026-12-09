@@ -35,6 +35,8 @@ const COLORS = {
   buttonOff: '#d8d2c4',
   upArrow: '#2e933c',
   downArrow: '#c3423f',
+  indicatorOn: '#33ff44',
+  indicatorOff: 'rgba(255, 255, 255, 0.2)',
   error: '#b3261e',
 }
 
@@ -233,7 +235,19 @@ function drawCallArrow(
   active: boolean,
   size = 1,
 ) {
-  context.fillStyle = active ? (up ? COLORS.upArrow : COLORS.downArrow) : COLORS.buttonOff
+  const color = active ? (up ? COLORS.upArrow : COLORS.downArrow) : COLORS.buttonOff
+  drawArrow(context, x, y, up, size, color)
+}
+
+function drawArrow(
+  context: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  up: boolean,
+  size: number,
+  color: string,
+) {
+  context.fillStyle = color
   context.beginPath()
   if (up) {
     context.moveTo(x, y - 4 * size)
@@ -279,6 +293,15 @@ function drawElevators(context: CanvasRenderingContext2D, state: SimulationState
 
     context.fillStyle = COLORS.elevatorDoor
     context.fillRect(elevator.x + elevator.width / 2 - 1.5, top + 4, 3, height - 8)
+
+    // Boarding indicators as in the original game: green while on, dim while off.
+    // Both on means the idle car accepts either direction; both off makes it private.
+    const indicatorSize = 0.8
+    const indicatorY = top + 8
+    const upColor = elevator.goingUp ? COLORS.indicatorOn : COLORS.indicatorOff
+    const downColor = elevator.goingDown ? COLORS.indicatorOn : COLORS.indicatorOff
+    drawArrow(context, elevator.x + 6, indicatorY, true, indicatorSize, upColor)
+    drawArrow(context, elevator.x + elevator.width - 6, indicatorY, false, indicatorSize, downColor)
 
     // Destination buttons as dots on the shaft edge.
     for (const floorNumber of elevator.pressed) {
