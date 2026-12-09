@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { COMPLETE_SOLUTION_CODE } from '../lib/solutionCode'
 
 const SECTIONS = [
@@ -18,9 +18,30 @@ function readSectionId(): string | null {
 }
 
 export function SolutionsPage() {
+  const [copied, setCopied] = useState(false)
+
   useEffect(() => {
     document.title = 'C# Elevator Saga — Solutions and advice'
   }, [])
+
+  // Show the confirmation only for a moment, then return the button to its idle label.
+  useEffect(() => {
+    if (!copied) {
+      return
+    }
+
+    const timer = window.setTimeout(() => setCopied(false), 2000)
+    return () => window.clearTimeout(timer)
+  }, [copied])
+
+  const copySolution = async () => {
+    try {
+      await navigator.clipboard.writeText(COMPLETE_SOLUTION_CODE)
+      setCopied(true)
+    } catch {
+      // The clipboard API is unavailable outside secure contexts; keep the button unchanged.
+    }
+  }
 
   // The hash is not a bare element id, so the browser does not scroll by itself.
   useEffect(() => {
@@ -63,14 +84,22 @@ export function SolutionsPage() {
             Paste the whole class into the editor and press <strong>Run</strong>. Everything is compiled
             in your browser, so the code never leaves your machine.
           </p>
-          <pre className="docs-code">
-            <code>{COMPLETE_SOLUTION_CODE}</code>
-          </pre>
+          <div className="code-block">
+            <div className="code-block__header">
+              <span className="code-block__language">C#</span>
+              <button type="button" className="button code-block__copy" onClick={copySolution}>
+                {copied ? 'Copied!' : 'Copy'}
+              </button>
+            </div>
+            <pre className="docs-code">
+              <code>{COMPLETE_SOLUTION_CODE}</code>
+            </pre>
+          </div>
         </section>
 
         <section id="advice">
           <h2>What makes it work</h2>
-          <p>Three ideas separate this controller from a naive implementation:</p>
+          <p>Six ideas separate this controller from a naive implementation:</p>
           <ol className="docs-advice">
             <li>
               <strong>Rewrite the destination queue instead of appending to it.</strong> The contract API
@@ -81,7 +110,7 @@ export function SolutionsPage() {
             </li>
             <li>
               <strong>Always keep the direction indicators correct.</strong> Passengers on a floor only
-              board an elevator that announces a matching direction. If <code>GoingUpIndicator</code> and
+              board an elevator that announces a matching direction. If <code>GoingUpIndicator</code> and{' '}
               <code>GoingDownIndicator</code> are stale, waiting people will ignore the car no matter how
               good its route is. Set both indicators to match the direction the elevator will travel next,
               and turn both on while it is idle.
@@ -92,6 +121,28 @@ export function SolutionsPage() {
               on the way up, then reverse and serve everything on the way down. Passengers are collected
               and dropped off while the elevator passes their floors, instead of dedicating a separate
               trip to each request.
+            </li>
+            <li>
+              <strong>Assign every call to exactly one elevator.</strong> A floor is only a valid target
+              while no closer elevator travelling the same way with free capacity already targets it, and
+              an elevator passing a floor skips it when someone else is already coming for that call. The
+              rule is re-evaluated on every floor, so it needs no central dispatcher — and it is a
+              heuristic, not a reservation: two cars can still pick the same floor for a moment, and the
+              passing check resolves it.
+            </li>
+            <li>
+              <strong>Treat capacity as a soft limit.</strong> <code>LoadFactor</code> is weight-based, so{' '}
+              <code>HasRoom</code> uses <code>0.6</code> as "leave room for pickups along the way" rather
+              than "physically full". It spreads calls across cars and keeps the car able to serve later
+              calls; the number is a tuning knob with a throughput/fairness trade-off, and single-elevator
+              levels behave differently.
+            </li>
+            <li>
+              <strong>Plan just in time instead of building a route.</strong> Handle{' '}
+              <code>PassingFloor</code> to recompute the single next target, and use{' '}
+              <code>GoToFloor(floor, true)</code> to insert a stop without losing that target. The
+              destination queue is an output of the decision, not the plan itself — that is what makes new
+              calls get served immediately.
             </li>
           </ol>
         </section>
