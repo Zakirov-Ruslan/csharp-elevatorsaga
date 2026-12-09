@@ -5,7 +5,7 @@ import {
   floorPassengerY,
   waitingBandRight,
 } from './passengerLayout'
-import type { PassengerType, SimulationState } from './types'
+import type { ElevatorState, PassengerType, SimulationState } from './types'
 
 /** Layout constants mirrored from the original game's CSS. */
 const WORLD_LEFT_PADDING = 70
@@ -27,7 +27,6 @@ const COLORS = {
   floorText: '#6f6656',
   elevatorBody: '#3b3f4a',
   elevatorBodyEmpty: '#565c6b',
-  elevatorDoor: '#8e97a8',
   passenger: '#e4572e',
   passengerChild: '#f2a541',
   passengerFemale: '#8f3985',
@@ -37,6 +36,9 @@ const COLORS = {
   downArrow: '#c3423f',
   indicatorOn: '#33ff44',
   indicatorOff: 'rgba(255, 255, 255, 0.2)',
+  queueChip: 'rgba(10, 13, 18, 0.45)',
+  queueSeparator: 'rgba(255, 255, 255, 0.35)',
+  queueText: 'rgba(255, 255, 255, 0.7)',
   error: '#b3261e',
 }
 
@@ -291,9 +293,6 @@ function drawElevators(context: CanvasRenderingContext2D, state: SimulationState
     context.roundRect(elevator.x, top, elevator.width, height, 4)
     context.fill()
 
-    context.fillStyle = COLORS.elevatorDoor
-    context.fillRect(elevator.x + elevator.width / 2 - 1.5, top + 4, 3, height - 8)
-
     // Boarding indicators as in the original game: green while on, dim while off.
     // Both on means the idle car accepts either direction; both off makes it private.
     const indicatorSize = 0.8
@@ -302,6 +301,8 @@ function drawElevators(context: CanvasRenderingContext2D, state: SimulationState
     const downColor = elevator.goingDown ? COLORS.indicatorOn : COLORS.indicatorOff
     drawArrow(context, elevator.x + 6, indicatorY, true, indicatorSize, upColor)
     drawArrow(context, elevator.x + elevator.width - 6, indicatorY, false, indicatorSize, downColor)
+
+    drawQueue(context, elevator, top)
 
     // Destination buttons as dots on the shaft edge.
     for (const floorNumber of elevator.pressed) {
@@ -315,6 +316,77 @@ function drawElevators(context: CanvasRenderingContext2D, state: SimulationState
       context.arc(elevator.x + elevator.width + 9, floorY + FLOOR_HEIGHT / 2, 3, 0, Math.PI * 2)
       context.fill()
     }
+  }
+}
+
+function drawQueue(context: CanvasRenderingContext2D, elevator: ElevatorState, top: number) {
+  const queue = elevator.queue
+  if (queue.length === 0) {
+    return
+  }
+
+  const fontSize = 7
+  const paddingX = 4
+  const available = elevator.width - paddingX * 2 - 4
+  context.font = `${fontSize}px ui-monospace, monospace`
+  context.textAlign = 'left'
+  context.textBaseline = 'middle'
+
+  // Separators keep multi-digit floors apart; the next target is highlighted.
+  const parts = queue.map(String)
+  const widths = parts.map((part) => context.measureText(part).width)
+  const separator = '·'
+  const separatorWidth = context.measureText(separator).width
+
+  let shown = 0
+  let contentWidth = 0
+  let showOverflow = false
+  for (let count = parts.length; count >= 1; count--) {
+    let width = widths.slice(0, count).reduce((sum, token) => sum + token, 0)
+    width += separatorWidth * Math.max(0, count - 1)
+    if (count < parts.length) {
+      width += separatorWidth + context.measureText(`+${parts.length - count}`).width
+    }
+    if (width <= available) {
+      shown = count
+      contentWidth = width
+      showOverflow = count < parts.length
+      break
+    }
+  }
+
+  if (shown === 0) {
+    // Even the overflow marker does not fit; show the next target without it.
+    shown = 1
+    contentWidth = widths[0]
+  }
+
+  const x = elevator.x + elevator.width / 2 - contentWidth / 2
+  const y = top + 18
+
+  context.fillStyle = COLORS.queueChip
+  context.beginPath()
+  context.roundRect(x - paddingX, y - 5, contentWidth + paddingX * 2, 10, 3)
+  context.fill()
+
+  let cursor = x
+  for (let index = 0; index < shown; index++) {
+    if (index > 0) {
+      context.fillStyle = COLORS.queueSeparator
+      context.fillText(separator, cursor, y)
+      cursor += separatorWidth
+    }
+
+    context.fillStyle = index === 0 ? COLORS.pressedButton : COLORS.queueText
+    context.fillText(parts[index], cursor, y)
+    cursor += widths[index]
+  }
+
+  if (showOverflow) {
+    context.fillStyle = COLORS.queueSeparator
+    context.fillText(separator, cursor, y)
+    cursor += separatorWidth
+    context.fillText(`+${parts.length - shown}`, cursor, y)
   }
 }
 
