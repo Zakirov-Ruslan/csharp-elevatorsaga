@@ -43,7 +43,9 @@ type HostMessage =
   | { kind: 'snippets'; id: number }
   | { kind: 'api'; id: number }
 
-const FRAMEWORK_URL = '/_framework/dotnet.js'
+// Must stay base-aware: on GitHub Pages the site lives under /<repo>/, and a root-relative
+// '/_framework/dotnet.js' would be fetched from the domain root.
+const FRAMEWORK_URL = `${import.meta.env.BASE_URL}_framework/dotnet.js`
 
 function progress(stage: string) {
   self.postMessage({ type: 'progress', stage })
