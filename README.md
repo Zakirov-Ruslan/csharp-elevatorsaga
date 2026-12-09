@@ -52,6 +52,40 @@ Tests:
 dotnet test
 ```
 
+## Deploy (GitHub Pages)
+
+`.github/workflows/deploy.yml` publishes the site on every push to `main` (and on demand via
+*Run workflow*): it installs the .NET 10 SDK and Node 22, runs `npm ci` and `npm run build` (which
+publishes the untrimmed WASM bundle, type-checks and bundles with Vite), then uploads `web/dist`
+with the official Pages actions.
+
+Repository setup, once:
+
+1. **Settings → Pages → Build and deployment → Source: GitHub Actions**
+2. Push to `main`, or trigger *Deploy to GitHub Pages* manually.
+
+The site is served from `https://<owner>.github.io/<repo>/`, so the workflow passes
+`BASE_PATH=/<repo>/` to Vite. That value becomes `base` and also prefixes
+`_framework/dotnet.js` in the worker, which is why the runtime URL must stay
+`${import.meta.env.BASE_URL}_framework/dotnet.js` rather than a root-relative path. To reproduce the
+deployed build locally:
+
+```powershell
+$env:BASE_PATH = '/csharp-elevatorsaga/'
+npm run build
+npm run preview
+```
+
+Notes:
+
+- `web/public/.nojekyll` ships into `dist/`, so the `_framework` folder survives Jekyll if the site
+  is ever deployed from a branch instead of Actions.
+- No `404.html` fallback is needed: routing is hash-based (`#/`, `#/docs`).
+- Pages cannot set custom headers, and none are required — the WASM host is single-threaded, so no
+  COOP/COEP or `SharedArrayBuffer`. The COOP/COEP headers in `wasmBundlePlugin` only serve the dev
+  server.
+- The first visit downloads the ~13 MB brotli payload; later visits are served from the HTTP cache.
+
 ## Architecture notes
 
 ### Batched state push
