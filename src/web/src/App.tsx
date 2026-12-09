@@ -1,13 +1,21 @@
 ﻿import { lazy, Suspense, useEffect, useState } from 'react'
 import { GamePage } from './pages/GamePage'
 
-// The docs are a static read-only page, so they load on demand instead of shipping with the game.
+// The docs and solutions pages are static read-only pages, so they load on demand
+// instead of shipping with the game.
 const DocsPage = lazy(() => import('./pages/DocsPage').then((module) => ({ default: module.DocsPage })))
+const SolutionsPage = lazy(() =>
+  import('./pages/SolutionsPage').then((module) => ({ default: module.SolutionsPage })),
+)
 
-type Route = 'game' | 'docs'
+type Route = 'game' | 'docs' | 'solutions'
 
 function readRoute(): Route {
-  return window.location.hash.startsWith('#/docs') ? 'docs' : 'game'
+  const hash = window.location.hash
+  if (hash.startsWith('#/solutions')) {
+    return 'solutions'
+  }
+  return hash.startsWith('#/docs') ? 'docs' : 'game'
 }
 
 export default function App() {
@@ -32,6 +40,9 @@ export default function App() {
           <a className={route === 'docs' ? 'is-active' : ''} href="#/docs">
             Documentation
           </a>
+          <a className={route === 'solutions' ? 'is-active' : ''} href="#/solutions">
+            Solutions and advice
+          </a>
         </nav>
       </header>
 
@@ -39,7 +50,7 @@ export default function App() {
         <GamePage />
       ) : (
         <Suspense fallback={<main className="docs-layout" />}>
-          <DocsPage />
+          {route === 'solutions' ? <SolutionsPage /> : <DocsPage />}
         </Suspense>
       )}
     </div>

@@ -747,6 +747,22 @@ body {
   padding: 0;
 }
 
+/* The full solution is long; scroll it so the advice below stays within reach. */
+.docs-code {
+  max-height: 70vh;
+}
+
+.docs-advice {
+  margin: 10px 0 0;
+  padding-left: 22px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.docs-advice li + li {
+  margin-top: 10px;
+}
+
 .docs-body dt code {
   font-weight: 600;
 }

@@ -80,7 +80,7 @@ Notes:
 
 - `src/web/public/.nojekyll` ships into `dist/`, so the `_framework` folder survives Jekyll if the site
   is ever deployed from a branch instead of Actions.
-- No `404.html` fallback is needed: routing is hash-based (`#/`, `#/docs`).
+- No `404.html` fallback is needed: routing is hash-based (`#/`, `#/docs`, `#/solutions`).
 - Pages cannot set custom headers, and none are required — the WASM host is single-threaded, so no
   COOP/COEP or `SharedArrayBuffer`. The COOP/COEP headers in `wasmBundlePlugin` only serve the dev
   server.
@@ -188,7 +188,8 @@ an overridable method, which is what powers the editor's **Generate override** m
 | `DownButtonPressed` | `OnFloorDownButtonPressed(IFloor)` |
 
 The full reference is rendered in the app under **Documentation** (`#/docs`), ported from the
-original `documentation.html` and updated to the C# API.
+original `documentation.html` and updated to the C# API. **Solutions and advice** (`#/solutions`)
+hosts a controller that completes every level together with the ideas behind it.
 
 ## Editor extras
 
