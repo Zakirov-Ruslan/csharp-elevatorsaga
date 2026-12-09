@@ -704,6 +704,11 @@ body {
   min-width: 0;
 }
 
+/* Section links scroll with scrollIntoView; keep the heading off the window edge. */
+.docs-body section {
+  scroll-margin-top: 16px;
+}
+
 .docs-body h1 {
   font-size: 24px;
   margin-top: 0;

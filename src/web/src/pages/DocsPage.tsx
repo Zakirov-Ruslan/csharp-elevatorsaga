@@ -10,9 +10,34 @@ const SECTIONS = [
   { id: 'passenger', title: 'Passenger object' },
 ]
 
+// Section links share the docs route ("#/docs/<id>"), so App keeps rendering the docs page.
+// Plain "#<id>" anchors would look like another route and drop the user back into the game.
+const SECTION_HASH_PREFIX = '#/docs/'
+
+function readSectionId(): string | null {
+  const hash = window.location.hash
+  return hash.startsWith(SECTION_HASH_PREFIX)
+    ? decodeURIComponent(hash.slice(SECTION_HASH_PREFIX.length))
+    : null
+}
+
 export function DocsPage() {
   useEffect(() => {
     document.title = 'C# Elevator Saga — Help and API documentation'
+  }, [])
+
+  // The hash is not a bare element id, so the browser does not scroll by itself.
+  useEffect(() => {
+    const scrollToSection = () => {
+      const id = readSectionId()
+      if (id) {
+        document.getElementById(id)?.scrollIntoView({ block: 'start' })
+      }
+    }
+
+    scrollToSection()
+    window.addEventListener('hashchange', scrollToSection)
+    return () => window.removeEventListener('hashchange', scrollToSection)
   }, [])
 
   return (
@@ -22,7 +47,7 @@ export function DocsPage() {
         <ul>
           {SECTIONS.map((section) => (
             <li key={section.id}>
-              <a href={`#${section.id}`}>{section.title}</a>
+              <a href={`${SECTION_HASH_PREFIX}${section.id}`}>{section.title}</a>
             </li>
           ))}
         </ul>
