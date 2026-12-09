@@ -7,6 +7,9 @@ game is programmed in **C#** instead of JavaScript. Player code is compiled in t
 
 Everything runs client side — no server, no uploads, no CDN calls.
 
+![C# Elevator Saga running level 1: the canvas stage with waiting passengers and an elevator next to
+the C# controller editor](docs/screenshot.png)
+
 The original game and this port are both released under the MIT license (see
 [Credits](#credits) and [LICENSE](LICENSE)).
 
