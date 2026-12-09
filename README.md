@@ -64,11 +64,6 @@ dotnet test src/CSharpElevatorSaga.sln
 publishes the untrimmed WASM bundle, type-checks and bundles with Vite), then uploads `src/web/dist`
 with the official Pages actions.
 
-Repository setup, once:
-
-1. **Settings → Pages → Build and deployment → Source: GitHub Actions**
-2. Push to `main`, or trigger *Deploy to GitHub Pages* manually.
-
 The site is served from `https://<owner>.github.io/<repo>/`, so the workflow passes
 `BASE_PATH=/<repo>/` to Vite. That value becomes `base` and also prefixes
 `_framework/dotnet.js` in the worker, which is why the runtime URL must stay
